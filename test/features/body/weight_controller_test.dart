@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:daily_hub/core/database/local_store.dart';
 import 'package:daily_hub/features/body/state/weight_controller.dart';
+import 'package:daily_hub/features/body/widgets/weight_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -79,5 +80,27 @@ void main() {
     expect(rawMaps, hasLength(1));
     expect(rawMaps.first['id'], entry.id);
     expect(rawMaps.first['deletedAt'], isNotNull);
+  });
+
+  test('parseValidWeightKg rejects NaN, Infinity, and out-of-range values', () {
+    expect(parseValidWeightKg('NaN'), isNull);
+    expect(parseValidWeightKg('Infinity'), isNull);
+    expect(parseValidWeightKg('-5'), isNull);
+    expect(parseValidWeightKg('450'), isNull);
+    expect(parseValidWeightKg('68.5'), 68.5);
+  });
+
+  test('persists weight entries across LocalStore close and reopen', () async {
+    final controller = WeightController();
+    final saved = await controller.add(weightKg: 67.8, note: '晨起');
+
+    await LocalStore.close();
+    await LocalStore.initForTest(tempDir.path);
+
+    final reloaded = WeightController();
+    expect(reloaded.entries, hasLength(1));
+    expect(reloaded.entries.first.id, saved.id);
+    expect(reloaded.entries.first.weightKg, 67.8);
+    expect(reloaded.entries.first.note, '晨起');
   });
 }

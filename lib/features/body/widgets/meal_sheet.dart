@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:daily_hub/app/theme/app_tokens.dart';
 import 'package:daily_hub/core/widgets/hub_button.dart';
 import 'package:daily_hub/core/widgets/hub_sheet.dart';
@@ -6,6 +8,7 @@ import 'package:daily_hub/features/body/state/meals_controller.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 Future<void> showMealSheet(BuildContext context) {
@@ -44,10 +47,26 @@ class _MealSheetBodyState extends State<_MealSheetBody> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked != null && mounted) {
-      setState(() => _imagePath = picked.path);
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      final docsDir = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory('${docsDir.path}${Platform.pathSeparator}daily_hub_media');
+      if (!mediaDir.existsSync()) {
+        await mediaDir.create(recursive: true);
+      }
+      final ext = picked.path.contains('.') ? picked.path.split('.').last : 'jpg';
+      final savedPath =
+          '${mediaDir.path}${Platform.pathSeparator}meal_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await File(picked.path).copy(savedPath);
+      if (mounted) {
+        setState(() => _imagePath = savedPath);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = '无法读取所选图片，请重试');
+      }
     }
   }
 
@@ -93,13 +112,19 @@ class _MealSheetBodyState extends State<_MealSheetBody> {
           ),
         ),
         const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _pickImage,
-            icon: Icon(LucideIcons.image, size: 16, color: accent),
-            label: Text(_imagePath == null ? '附一张照片（可选）' : '已选择照片'),
-          ),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: _pickImage,
+              icon: Icon(LucideIcons.image, size: 16, color: accent),
+              label: Text(_imagePath == null ? '附一张照片（可选）' : '更换照片'),
+            ),
+            if (_imagePath != null)
+              TextButton(
+                onPressed: () => setState(() => _imagePath = null),
+                child: const Text('移除'),
+              ),
+          ],
         ),
         const SizedBox(height: 12),
         HubButton(label: '保存饮食', onPressed: _save),

@@ -115,17 +115,26 @@ class _MealTile extends StatelessWidget {
             ],
           ),
         ),
-        if (meal.imageLocalPath != null &&
-            File(meal.imageLocalPath!).existsSync())
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.file(
-              File(meal.imageLocalPath!),
-              width: 44,
-              height: 44,
-              fit: BoxFit.cover,
+        if (meal.imageLocalPath != null && meal.imageLocalPath!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.file(
+                File(meal.imageLocalPath!),
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
             ),
           ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          onPressed: () => context.read<MealsController>().softDelete(meal.id),
+          icon: Icon(LucideIcons.trash2, size: 15, color: tokens.muted),
+          tooltip: '删除饮食记录',
+        ),
       ],
     );
   }

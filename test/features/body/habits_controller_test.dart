@@ -78,4 +78,18 @@ void main() {
     expect(raw, hasLength(1));
     expect(raw.first['deletedAt'], isNotNull);
   });
+
+  test('persists habits and per-day CompletionRecords across restart', () async {
+    final controller = HabitsController();
+    final habit = await controller.create(name: '拉伸', colorValue: 0xFF002FA7);
+    final day = DateTime(2026, 12, 25);
+    await controller.toggleDay(habit.id, day);
+
+    await LocalStore.close();
+    await LocalStore.initForTest(tempDir.path);
+
+    final reloaded = HabitsController();
+    expect(reloaded.activeHabits, hasLength(1));
+    expect(reloaded.activeHabits.first.isCompletedOn(day), isTrue);
+  });
 }

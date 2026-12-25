@@ -68,4 +68,22 @@ void main() {
     expect(raw, hasLength(1));
     expect(raw.first['deletedAt'], isNotNull);
   });
+
+  test('persists meals across LocalStore close and reopen', () async {
+    final controller = MealsController();
+    final saved = await controller.add(
+      mealType: MealType.dinner,
+      note: '三文鱼波奇饭',
+      imageLocalPath: '/tmp/poke.jpg',
+    );
+
+    await LocalStore.close();
+    await LocalStore.initForTest(tempDir.path);
+
+    final reloaded = MealsController();
+    expect(reloaded.entries, hasLength(1));
+    expect(reloaded.entries.first.id, saved.id);
+    expect(reloaded.entries.first.note, '三文鱼波奇饭');
+    expect(reloaded.entries.first.imageLocalPath, '/tmp/poke.jpg');
+  });
 }

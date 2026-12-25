@@ -76,6 +76,7 @@ class _HabitRow extends StatelessWidget {
     final today = DateTime.now();
     final doneToday = habit.isCompletedOn(today);
     final streak = habit.currentStreak(today: today);
+    final best = habit.bestStreak();
     final color = Color(habit.colorValue);
     final tokens = context.tokens;
 
@@ -124,6 +125,13 @@ class _HabitRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (best > 0) ...[
+              Text(
+                '最佳 $best',
+                style: TextStyle(fontSize: 11, color: tokens.muted),
+              ),
+              const SizedBox(width: 8),
+            ],
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -138,6 +146,13 @@ class _HabitRow extends StatelessWidget {
                   color: color,
                 ),
               ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: () =>
+                  context.read<HabitsController>().softDelete(habit.id),
+              icon: Icon(LucideIcons.trash2, size: 15, color: tokens.muted),
+              tooltip: '删除习惯',
             ),
           ],
         ),

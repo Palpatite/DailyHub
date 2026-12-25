@@ -4,6 +4,14 @@ import 'package:daily_hub/features/body/state/weight_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+double? parseValidWeightKg(String raw) {
+  final parsed = double.tryParse(raw.trim());
+  if (parsed == null || !parsed.isFinite || parsed <= 0 || parsed > 400) {
+    return null;
+  }
+  return parsed;
+}
+
 Future<void> showWeightSheet(BuildContext context) {
   return showHubSheet<void>(
     context: context,
@@ -33,9 +41,9 @@ class _WeightSheetBodyState extends State<_WeightSheetBody> {
   }
 
   Future<void> _save() async {
-    final parsed = double.tryParse(_weightCtrl.text.trim());
-    if (parsed == null || parsed <= 0 || parsed > 400) {
-      setState(() => _error = '请输入有效体重（kg）');
+    final parsed = parseValidWeightKg(_weightCtrl.text);
+    if (parsed == null) {
+      setState(() => _error = '请输入有效体重（0 ~ 400 kg）');
       return;
     }
     await context.read<WeightController>().add(
