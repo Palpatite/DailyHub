@@ -17,7 +17,8 @@ class AppTheme {
   static ThemeData _build(Brightness brightness, Color accent) {
     final isDark = brightness == Brightness.dark;
     final bg = isDark ? AppPalette.darkBackground : AppPalette.lightBackground;
-    final surface = isDark ? AppPalette.darkSurface : AppPalette.lightSurface;
+    final cardSurface = isDark ? AppPalette.darkCard : AppPalette.lightSurface;
+    final navSurface = isDark ? AppPalette.darkSurface : AppPalette.lightSurface;
     final tokens = isDark ? AppTokens.dark : AppTokens.light;
 
     final scheme = ColorScheme.fromSeed(
@@ -26,7 +27,7 @@ class AppTheme {
     ).copyWith(
       primary: accent,
       onPrimary: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-      surface: surface,
+      surface: cardSurface,
     );
 
     return ThemeData(
@@ -50,9 +51,9 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
+        backgroundColor: navSurface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: accent.withValues(alpha: 0.14),
+        indicatorColor: accent.withValues(alpha: 0.16),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 12,
@@ -65,11 +66,13 @@ class AppTheme {
           ),
         ),
       ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: navSurface,
+        indicatorColor: accent.withValues(alpha: 0.16),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? const Color(0xFF1F1F24)
-            : const Color(0xFFF1F2F6),
+        fillColor: tokens.elevated,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,

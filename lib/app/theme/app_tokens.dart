@@ -9,6 +9,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.info,
     required this.muted,
     required this.cardBorder,
+    required this.elevated,
   });
 
   final Color success;
@@ -17,6 +18,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color info;
   final Color muted;
   final Color cardBorder;
+  final Color elevated;
 
   static const light = AppTokens(
     success: AppPalette.success,
@@ -25,6 +27,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     info: AppPalette.info,
     muted: Color(0xFF6B7280),
     cardBorder: Color(0x0D000000),
+    elevated: AppPalette.lightElevated,
   );
 
   static const dark = AppTokens(
@@ -32,8 +35,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     warning: AppPalette.warning,
     danger: AppPalette.danger,
     info: AppPalette.info,
-    muted: Color(0xFF9CA3AF),
-    cardBorder: Color(0x14FFFFFF),
+    muted: Color(0xFF8E8E93),
+    cardBorder: Color(0x0FFFFFFF),
+    elevated: AppPalette.darkElevated,
   );
 
   @override
@@ -44,6 +48,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? info,
     Color? muted,
     Color? cardBorder,
+    Color? elevated,
   }) {
     return AppTokens(
       success: success ?? this.success,
@@ -52,6 +57,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       info: info ?? this.info,
       muted: muted ?? this.muted,
       cardBorder: cardBorder ?? this.cardBorder,
+      elevated: elevated ?? this.elevated,
     );
   }
 
@@ -65,6 +71,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       info: Color.lerp(info, other.info, t)!,
       muted: Color.lerp(muted, other.muted, t)!,
       cardBorder: Color.lerp(cardBorder, other.cardBorder, t)!,
+      elevated: Color.lerp(elevated, other.elevated, t)!,
     );
   }
 }
