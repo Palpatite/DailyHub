@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:daily_hub/core/database/local_store.dart';
-import 'package:daily_hub/features/body/data/weight_entry.dart';
 import 'package:daily_hub/features/body/state/weight_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
