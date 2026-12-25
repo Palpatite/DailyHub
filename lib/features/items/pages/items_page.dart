@@ -183,6 +183,8 @@ class _ItemCard extends StatelessWidget {
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -210,17 +212,18 @@ class _ItemCard extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => context.read<ItemsController>().archive(item.id),
-            icon: Icon(LucideIcons.archive, size: 15, color: tokens.muted),
-            tooltip: '归档',
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => context.read<ItemsController>().softDelete(item.id),
-            icon: Icon(LucideIcons.trash2, size: 15, color: tokens.muted),
-            tooltip: '删除',
+          PopupMenuButton<String>(
+            padding: EdgeInsets.zero,
+            icon: Icon(LucideIcons.ellipsisVertical, size: 17, color: tokens.muted),
+            onSelected: (action) {
+              final ctrl = context.read<ItemsController>();
+              if (action == 'archive') ctrl.archive(item.id);
+              if (action == 'delete') ctrl.softDelete(item.id);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'archive', child: Text('归档')),
+              PopupMenuItem(value: 'delete', child: Text('删除')),
+            ],
           ),
         ],
       ),

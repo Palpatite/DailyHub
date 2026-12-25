@@ -101,4 +101,46 @@ void main() {
     expect(reloaded.activeItems.first.note, '客厅抽屉');
     expect(reloaded.activeItems.first.remindDaysBefore, 14);
   });
+
+  test('activeItems sorts expiringSoon before safe even if safe has earlier expiryDate', () async {
+    final controller = ItemsController();
+    final today = DateTime(2026, 12, 25);
+
+    final safeEarlier = await controller.add(
+      name: '短提醒安全项',
+      category: ItemCategory.electronics,
+      expiryDate: DateTime(2027, 1, 4), // 10 days left, remind 7 -> safe
+      remindDaysBefore: 7,
+    );
+    final expiringLater = await controller.add(
+      name: '长提醒临期项',
+      category: ItemCategory.medicine,
+      expiryDate: DateTime(2027, 1, 9), // 15 days left, remind 30 -> expiringSoon
+      remindDaysBefore: 30,
+    );
+
+    expect(
+      controller.sortedActiveItems(today: today).map((i) => i.id).toList(),
+      [expiringLater.id, safeEarlier.id],
+    );
+  });
+
+  test('reload invokes onReloaded with all items including tombstones', () async {
+    var syncedCount = 0;
+    final controller = ItemsController(
+      onReloaded: (all) async {
+        syncedCount = all.length;
+      },
+    );
+    final item = await controller.add(
+      name: '耳机',
+      category: ItemCategory.electronics,
+      expiryDate: DateTime(2027, 5, 1),
+    );
+    await controller.softDelete(item.id);
+
+    await controller.reload();
+    expect(syncedCount, 1);
+    expect(controller.allItems, hasLength(1));
+  });
 }

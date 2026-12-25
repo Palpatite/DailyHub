@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 class ItemsController extends ChangeNotifier {
-  ItemsController({this.onItemChanged}) {
+  ItemsController({this.onItemChanged, this.onReloaded}) {
     _load();
   }
 
   final _uuid = const Uuid();
   final Future<void> Function(TrackedItem item)? onItemChanged;
+  final Future<void> Function(List<TrackedItem> allItems)? onReloaded;
   List<TrackedItem> _all = [];
 
   void _load() {
@@ -19,26 +20,49 @@ class ItemsController extends ChangeNotifier {
         .toList();
   }
 
-  void reload() {
+  List<TrackedItem> get allItems => List.unmodifiable(_all);
+
+  Future<void> reload() async {
     _load();
     notifyListeners();
+    try {
+      await onReloaded?.call(allItems);
+    } catch (_) {}
   }
 
-  List<TrackedItem> get activeItems {
+  List<TrackedItem> sortedActiveItems({DateTime? today}) {
+    final anchor = today ?? DateTime.now();
     final list = _all.where((i) => !i.isDeleted && !i.archived).toList()
-      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+      ..sort((a, b) {
+        final statusCmp =
+            a.status(today: anchor).index.compareTo(b.status(today: anchor).index);
+        if (statusCmp != 0) return statusCmp;
+        return a
+            .daysRemaining(today: anchor)
+            .compareTo(b.daysRemaining(today: anchor));
+      });
     return list;
   }
 
-  List<TrackedItem> byCategory(ItemCategory? category) {
-    if (category == null) return activeItems;
-    return activeItems.where((i) => i.category == category).toList();
+  List<TrackedItem> get activeItems => sortedActiveItems();
+
+  List<TrackedItem> byCategory(ItemCategory? category, {DateTime? today}) {
+    final sorted = sortedActiveItems(today: today);
+    if (category == null) return sorted;
+    return sorted.where((i) => i.category == category).toList();
   }
 
   List<TrackedItem> urgentItems({DateTime? today}) {
-    return activeItems
-        .where((i) => i.status(today: today) != ExpiryStatus.safe)
+    final anchor = today ?? DateTime.now();
+    return sortedActiveItems(today: anchor)
+        .where((i) => i.status(today: anchor) != ExpiryStatus.safe)
         .toList();
+  }
+
+  Future<void> _notifyItemChanged(TrackedItem item) async {
+    try {
+      await onItemChanged?.call(item);
+    } catch (_) {}
   }
 
   Future<TrackedItem> add({
@@ -63,7 +87,7 @@ class ItemsController extends ChangeNotifier {
     _all.add(item);
     notifyListeners();
     await LocalStore.putBoxMap(LocalStore.itemsBox, item.id, item.toMap());
-    await onItemChanged?.call(item);
+    await _notifyItemChanged(item);
     return item;
   }
 
@@ -74,7 +98,7 @@ class ItemsController extends ChangeNotifier {
     _all[index] = updated;
     notifyListeners();
     await LocalStore.putBoxMap(LocalStore.itemsBox, updated.id, updated.toMap());
-    await onItemChanged?.call(updated);
+    await _notifyItemChanged(updated);
   }
 
   Future<void> archive(String id) async {
@@ -88,7 +112,7 @@ class ItemsController extends ChangeNotifier {
       archived.id,
       archived.toMap(),
     );
-    await onItemChanged?.call(archived);
+    await _notifyItemChanged(archived);
   }
 
   Future<void> softDelete(String id) async {
@@ -103,6 +127,6 @@ class ItemsController extends ChangeNotifier {
       tombstone.id,
       tombstone.toMap(),
     );
-    await onItemChanged?.call(tombstone);
+    await _notifyItemChanged(tombstone);
   }
 }

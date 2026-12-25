@@ -39,7 +39,8 @@ class _ItemSheetBodyState extends State<_ItemSheetBody> {
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _noteCtrl = TextEditingController(text: e?.note ?? '');
     _category = e?.category ?? ItemCategory.electronics;
-    _expiryDate = e?.expiryDate ?? DateTime.now().add(const Duration(days: 180));
+    final now = DateTime.now();
+    _expiryDate = e?.expiryDate ?? DateTime(now.year, now.month, now.day + 180);
     _remindDays = e?.remindDaysBefore ?? 30;
   }
 

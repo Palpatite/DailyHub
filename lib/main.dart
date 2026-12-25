@@ -20,9 +20,10 @@ Future<void> main() async {
 
   final itemsController = ItemsController(
     onItemChanged: (item) => notifications.syncItem(item),
+    onReloaded: (all) => notifications.syncAll(all),
   );
   try {
-    await notifications.syncAll(itemsController.activeItems);
+    await notifications.syncAll(itemsController.allItems);
   } catch (_) {}
 
   runApp(
