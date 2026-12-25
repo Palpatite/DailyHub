@@ -5,13 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 class ItemsController extends ChangeNotifier {
-  ItemsController({Future<void> Function(TrackedItem item)? onItemChanged})
-      : _onItemChanged = onItemChanged {
+  ItemsController({this.onItemChanged}) {
     _load();
   }
 
   final _uuid = const Uuid();
-  final Future<void> Function(TrackedItem item)? _onItemChanged;
+  final Future<void> Function(TrackedItem item)? onItemChanged;
   List<TrackedItem> _all = [];
 
   void _load() {
@@ -64,7 +63,7 @@ class ItemsController extends ChangeNotifier {
     _all.add(item);
     notifyListeners();
     await LocalStore.putBoxMap(LocalStore.itemsBox, item.id, item.toMap());
-    await _onItemChanged?.call(item);
+    await onItemChanged?.call(item);
     return item;
   }
 
@@ -75,7 +74,7 @@ class ItemsController extends ChangeNotifier {
     _all[index] = updated;
     notifyListeners();
     await LocalStore.putBoxMap(LocalStore.itemsBox, updated.id, updated.toMap());
-    await _onItemChanged?.call(updated);
+    await onItemChanged?.call(updated);
   }
 
   Future<void> archive(String id) async {
@@ -89,7 +88,7 @@ class ItemsController extends ChangeNotifier {
       archived.id,
       archived.toMap(),
     );
-    await _onItemChanged?.call(archived);
+    await onItemChanged?.call(archived);
   }
 
   Future<void> softDelete(String id) async {
@@ -104,6 +103,6 @@ class ItemsController extends ChangeNotifier {
       tombstone.id,
       tombstone.toMap(),
     );
-    await _onItemChanged?.call(tombstone);
+    await onItemChanged?.call(tombstone);
   }
 }
