@@ -46,7 +46,7 @@ void main() {
   test('SettingsController defaults and persists themeMode & accentColor', () async {
     final controller = SettingsController();
     expect(controller.themeMode, ThemeMode.system);
-    expect(controller.accentColor, AppPalette.kleinBlue);
+    expect(controller.accentColor, AppPalette.brand);
 
     var notifications = 0;
     controller.addListener(() => notifications++);

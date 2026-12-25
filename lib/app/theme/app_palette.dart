@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 class AppPalette {
   const AppPalette._();
 
+  static const brand = Color(0xFF7C3AED);
   static const kleinBlue = Color(0xFF002FA7);
   static const success = Color(0xFF22C55E);
   static const warning = Color(0xFFF59E0B);
@@ -15,8 +16,8 @@ class AppPalette {
   static const lightSurface = Color(0xFFFFFFFF);
 
   static const List<Color> accentChoices = [
+    brand,
     kleinBlue,
-    Color(0xFF7C3AED),
     Color(0xFF0EA5E9),
     Color(0xFF10B981),
     Color(0xFFF59E0B),
@@ -25,11 +26,11 @@ class AppPalette {
   ];
 
   static const List<Color> habitColors = [
-    kleinBlue,
+    brand,
     Color(0xFF10B981),
     Color(0xFFF59E0B),
     Color(0xFFEF4444),
-    Color(0xFF7C3AED),
+    kleinBlue,
     Color(0xFF06B6D4),
     Color(0xFFEC4899),
     Color(0xFF84CC16),

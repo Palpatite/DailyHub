@@ -31,7 +31,7 @@ void main() {
         ChangeNotifierProvider.value(value: habits),
       ],
       child: MaterialApp(
-        theme: AppTheme.light(AppPalette.kleinBlue),
+        theme: AppTheme.light(AppPalette.brand),
         home: const Scaffold(body: BodyPage()),
       ),
     );

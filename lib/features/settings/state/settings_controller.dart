@@ -14,7 +14,7 @@ class SettingsController extends ChangeNotifier {
     );
     _accentColorValue = LocalStore.readSetting<int>(
       _accentColorKey,
-      AppPalette.kleinBlue.toARGB32(),
+      AppPalette.brand.toARGB32(),
     );
   }
 
