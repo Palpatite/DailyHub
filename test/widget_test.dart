@@ -54,10 +54,11 @@ void main() {
     expect(find.text('物品与提醒'), findsOneWidget);
     expect(find.text('降噪耳机'), findsOneWidget);
 
-    // Switch to Tools placeholder tab
+    // Switch to real ToolsPage tab
     await tester.tap(find.text('工具'));
     await tester.pumpAndSettle();
-    expect(find.text('M3 即将上线'), findsOneWidget);
+    expect(find.text('打开 Markdown 文件'), findsOneWidget);
+    expect(find.text('打开 PDF 文件'), findsOneWidget);
 
     // Switch to Settings tab and select dark theme
     await tester.tap(find.text('设置'));
