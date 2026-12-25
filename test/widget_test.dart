@@ -7,6 +7,7 @@ import 'package:daily_hub/features/items/data/tracked_item.dart';
 import 'package:daily_hub/features/items/state/items_controller.dart';
 import 'package:daily_hub/features/items/widgets/expiry_banner.dart';
 import 'package:daily_hub/features/settings/state/settings_controller.dart';
+import 'package:daily_hub/features/tools/data/opened_document.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -68,5 +69,34 @@ void main() {
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
     expect(settings.themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('DailyHubApp opens initialDocument and preserves HomeShell on back', (tester) async {
+    const initialDoc = OpenedDocument(
+      name: 'launch.md',
+      kind: DocumentKind.markdown,
+      markdownText: '# 外部打开测试',
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => SettingsController()),
+          ChangeNotifierProvider(create: (_) => WeightController()),
+          ChangeNotifierProvider(create: (_) => MealsController()),
+          ChangeNotifierProvider(create: (_) => HabitsController()),
+          ChangeNotifierProvider(create: (_) => ItemsController()),
+        ],
+        child: const DailyHubApp(initialDocument: initialDoc),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('launch.md'), findsOneWidget);
+    expect(find.text('外部打开测试'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('身体与习惯'), findsOneWidget);
   });
 }

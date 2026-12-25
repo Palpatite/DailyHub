@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:daily_hub/app/theme/app_tokens.dart';
 import 'package:daily_hub/features/tools/data/opened_document.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -145,7 +146,7 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
       ),
       code: TextStyle(
         fontSize: _fontSize - 1.5,
-        color: scheme.primary,
+        color: scheme.onSurface,
         backgroundColor: tokens.elevated,
         fontFamily: 'monospace',
       ),
@@ -179,12 +180,21 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
       ),
     );
 
+    final localPath = widget.document.localPath;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Markdown(
           data: data,
           selectable: true,
+          imageDirectory: localPath != null ? File(localPath).parent.path : null,
+          onTapLink: (text, href, title) {
+            if (href == null || href.isEmpty) return;
+            Clipboard.setData(ClipboardData(text: href));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('已复制链接：$href')),
+            );
+          },
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
           styleSheet: sheet,
         ),

@@ -31,9 +31,17 @@ class ToolsPage extends StatelessWidget {
       if (result == null || result.files.isEmpty || !context.mounted) return;
       final file = result.files.first;
       if (file.path == null && file.bytes == null) return;
+      final detected = detectDocumentKind(file.name) ??
+          (file.path != null ? detectDocumentKind(file.path!) : null);
+      if (detected == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('暂不支持该文件格式，请选择 .md 或 .pdf 文件')),
+        );
+        return;
+      }
       final doc = OpenedDocument(
         name: file.name,
-        kind: kind,
+        kind: detected,
         localPath: file.path,
         bytes: file.bytes,
       );
