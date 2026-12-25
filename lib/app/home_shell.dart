@@ -1,6 +1,8 @@
 import 'package:daily_hub/app/theme/app_tokens.dart';
+import 'package:daily_hub/app/theme/hub_motion.dart';
 import 'package:daily_hub/core/widgets/hub_card.dart';
 import 'package:daily_hub/features/body/pages/body_page.dart';
+import 'package:daily_hub/features/items/pages/items_page.dart';
 import 'package:daily_hub/features/settings/pages/settings_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,26 +17,47 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _pages = <Widget>[
-    BodyPage(),
-    _MilestonePlaceholderPage(
-      title: '物品与提醒',
-      milestone: 'M2',
-      icon: LucideIcons.packageCheck,
-      description: '电子产品过保记录、药品临期倒计时预警与 Android 本地系统通知将在 M2 接入。',
-    ),
-    _MilestonePlaceholderPage(
-      title: '随手工具',
-      milestone: 'M3',
-      icon: LucideIcons.fileText,
-      description: '纯查看器模式的 Markdown 阅读与支持目录跳转（TOC）的 PDF 查看将在 M3 接入。',
-    ),
-    SettingsPage(),
-  ];
+  void _selectTab(int index) {
+    if (_index == index) return;
+    setState(() => _index = index);
+  }
+
+  Widget _buildPage(int index) {
+    return switch (index) {
+      0 => BodyPage(key: const ValueKey('tab_0'), onOpenItems: () => _selectTab(1)),
+      1 => const ItemsPage(key: ValueKey('tab_1')),
+      2 => const _MilestonePlaceholderPage(
+          key: ValueKey('tab_2'),
+          title: '随手工具',
+          milestone: 'M3',
+          icon: LucideIcons.fileText,
+          description: '纯查看器模式的 Markdown 阅读与支持目录跳转（TOC）的 PDF 查看将在 M3 接入。',
+        ),
+      _ => const SettingsPage(key: ValueKey('tab_3')),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 720;
+    final content = AnimatedSwitcher(
+      duration: HubMotion.quick,
+      switchInCurve: HubMotion.emphasized,
+      switchOutCurve: HubMotion.emphasized,
+      transitionBuilder: (child, animation) {
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.015),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        );
+      },
+      child: _buildPage(_index),
+    );
 
     if (wide) {
       return Scaffold(
@@ -42,7 +65,7 @@ class _HomeShellState extends State<HomeShell> {
           children: [
             NavigationRail(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: _selectTab,
               labelType: NavigationRailLabelType.all,
               destinations: const [
                 NavigationRailDestination(
@@ -68,7 +91,7 @@ class _HomeShellState extends State<HomeShell> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
-                  child: IndexedStack(index: _index, children: _pages),
+                  child: content,
                 ),
               ),
             ),
@@ -78,10 +101,10 @@ class _HomeShellState extends State<HomeShell> {
     }
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: content,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(LucideIcons.heartPulse),
@@ -107,6 +130,7 @@ class _HomeShellState extends State<HomeShell> {
 
 class _MilestonePlaceholderPage extends StatelessWidget {
   const _MilestonePlaceholderPage({
+    super.key,
     required this.title,
     required this.milestone,
     required this.icon,

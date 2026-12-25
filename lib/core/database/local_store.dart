@@ -9,8 +9,9 @@ class LocalStore {
   static const weightsBox = 'weights';
   static const mealsBox = 'meals';
   static const habitsBox = 'habits';
+  static const itemsBox = 'items';
 
-  static const _entityBoxes = [weightsBox, mealsBox, habitsBox];
+  static const _entityBoxes = [weightsBox, mealsBox, habitsBox, itemsBox];
 
   static bool _inMemory = false;
   static final Map<String, dynamic> _memSettings = {};

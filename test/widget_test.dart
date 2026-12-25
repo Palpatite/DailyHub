@@ -3,6 +3,9 @@ import 'package:daily_hub/core/database/local_store.dart';
 import 'package:daily_hub/features/body/state/habits_controller.dart';
 import 'package:daily_hub/features/body/state/meals_controller.dart';
 import 'package:daily_hub/features/body/state/weight_controller.dart';
+import 'package:daily_hub/features/items/data/tracked_item.dart';
+import 'package:daily_hub/features/items/state/items_controller.dart';
+import 'package:daily_hub/features/items/widgets/expiry_banner.dart';
 import 'package:daily_hub/features/settings/state/settings_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,8 +20,15 @@ void main() {
     await LocalStore.close();
   });
 
-  testWidgets('DailyHubApp navigates all 4 tabs and switches dark theme', (tester) async {
+  testWidgets('DailyHubApp navigates all 4 tabs, jumps via ExpiryBanner, and switches dark theme', (tester) async {
     final settings = SettingsController();
+    final items = ItemsController();
+    await items.add(
+      name: '降噪耳机',
+      category: ItemCategory.electronics,
+      expiryDate: DateTime.now().add(const Duration(days: 7)),
+      remindDaysBefore: 30,
+    );
 
     await tester.pumpWidget(
       MultiProvider(
@@ -27,19 +37,22 @@ void main() {
           ChangeNotifierProvider(create: (_) => WeightController()),
           ChangeNotifierProvider(create: (_) => MealsController()),
           ChangeNotifierProvider(create: (_) => HabitsController()),
+          ChangeNotifierProvider.value(value: items),
         ],
         child: const DailyHubApp(),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Starts on Body tab
+    // Starts on Body tab with ExpiryBanner visible
     expect(find.text('身体与习惯'), findsOneWidget);
+    expect(find.byType(ExpiryBanner), findsOneWidget);
 
-    // Switch to Items placeholder tab
-    await tester.tap(find.text('物品'));
+    // Tapping ExpiryBanner jumps directly to real ItemsPage
+    await tester.tap(find.byType(ExpiryBanner));
     await tester.pumpAndSettle();
-    expect(find.text('M2 即将上线'), findsOneWidget);
+    expect(find.text('物品与提醒'), findsOneWidget);
+    expect(find.text('降噪耳机'), findsOneWidget);
 
     // Switch to Tools placeholder tab
     await tester.tap(find.text('工具'));

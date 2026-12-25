@@ -1,4 +1,5 @@
 import 'package:daily_hub/app/theme/app_tokens.dart';
+import 'package:daily_hub/app/theme/hub_motion.dart';
 import 'package:daily_hub/core/widgets/hub_card.dart';
 import 'package:daily_hub/features/body/data/habit.dart';
 import 'package:daily_hub/features/body/state/habits_controller.dart';
@@ -94,21 +95,38 @@ class _HabitRow extends StatelessWidget {
               key: Key('habit_toggle_${habit.id}'),
               onTap: () =>
                   context.read<HabitsController>().toggleDay(habit.id, today),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: doneToday ? color : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: doneToday ? color : tokens.muted.withValues(alpha: 0.4),
-                    width: 1.5,
+              child: AnimatedScale(
+                scale: doneToday ? 1.06 : 1.0,
+                duration: HubMotion.quick,
+                curve: HubMotion.bouncy,
+                child: AnimatedContainer(
+                  duration: HubMotion.fast,
+                  curve: HubMotion.emphasized,
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: doneToday ? color : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: doneToday
+                          ? color
+                          : tokens.muted.withValues(alpha: 0.4),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: HubMotion.fast,
+                    switchInCurve: HubMotion.bouncy,
+                    child: doneToday
+                        ? const Icon(
+                            LucideIcons.check,
+                            key: ValueKey('checked'),
+                            size: 16,
+                            color: Colors.white,
+                          )
+                        : const SizedBox.shrink(key: ValueKey('unchecked')),
                   ),
                 ),
-                child: doneToday
-                    ? const Icon(LucideIcons.check, size: 16, color: Colors.white)
-                    : null,
               ),
             ),
             const SizedBox(width: 12),
