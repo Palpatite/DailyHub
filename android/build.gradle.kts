@@ -1,25 +1,15 @@
-buildscript {
-    repositories {
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.0")
-    }
-}
-
-plugins {
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.0" apply false
-}
-
 allprojects {
     repositories {
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
+    }
+    configurations.all {
+        resolutionStrategy {
+            force("androidx.glance:glance-appwidget:1.1.1")
+            force("androidx.glance:glance-material3:1.1.1")
+        }
     }
 }
 
@@ -33,36 +23,71 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
-subprojects {
-    project.evaluationDependsOn(":app")
-}
 
 subprojects {
-    val alignJvm: Project.() -> Unit = {
-        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.apply {
-            compileOptions {
-                sourceCompatibility = JavaVersion.VERSION_11
-                targetCompatibility = JavaVersion.VERSION_11
-            }
-            if (project.name != "app") {
-                buildToolsVersion = "36.1.0"
-                ndkVersion = "30.0.14904198"
+    if (name != "app") {
+        afterEvaluate {
+            extensions.findByName("android")?.let { ext ->
                 try {
-                    val cmake = externalNativeBuild.cmake
-                    if (cmake.path != null) {
-                        cmake.version = "4.1.2"
+                    ext.javaClass
+                        .getMethod("setCompileSdk", Integer::class.java)
+                        .invoke(ext, 36)
+                } catch (_: Exception) {
+                    try {
+                        ext.javaClass
+                            .getMethod("compileSdkVersion", Int::class.javaPrimitiveType)
+                            .invoke(ext, 36)
+                    } catch (_: Exception) {}
+                }
+                try {
+                    ext.javaClass
+                        .getMethod("setNdkVersion", String::class.java)
+                        .invoke(ext, "30.0.14904198")
+                } catch (_: Exception) {}
+                try {
+                    ext.javaClass
+                        .getMethod("setBuildToolsVersion", String::class.java)
+                        .invoke(ext, "36.1.0")
+                } catch (_: Exception) {}
+                try {
+                    val comp = ext.javaClass.getMethod("getCompileOptions").invoke(ext)
+                    comp.javaClass
+                        .getMethod("setSourceCompatibility", JavaVersion::class.java)
+                        .invoke(comp, JavaVersion.VERSION_17)
+                    comp.javaClass
+                        .getMethod("setTargetCompatibility", JavaVersion::class.java)
+                        .invoke(comp, JavaVersion.VERSION_17)
+                } catch (_: Exception) {}
+                try {
+                    val enb = ext.javaClass.getMethod("getExternalNativeBuild").invoke(ext)
+                    val cmake = enb.javaClass.getMethod("getCmake").invoke(enb)
+                    if (cmake.javaClass.getMethod("getPath").invoke(cmake) != null) {
+                        cmake.javaClass
+                            .getMethod("setVersion", String::class.java)
+                            .invoke(cmake, "4.1.2")
                     }
-                } catch (_: Throwable) {}
+                } catch (_: Exception) {}
             }
-        }
-        tasks.withType<JavaCompile>().configureEach {
-            sourceCompatibility = "11"; targetCompatibility = "11"
-        }
-        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-            compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) }
+            tasks.withType<JavaCompile>().configureEach {
+                sourceCompatibility = "17"
+                targetCompatibility = "17"
+            }
+            tasks.configureEach {
+                if (javaClass.name.contains("KotlinCompile")) {
+                    try {
+                        val opts = javaClass.getMethod("getCompilerOptions").invoke(this)
+                        val jvmTargetProp = opts.javaClass.getMethod("getJvmTarget").invoke(opts)
+                        val jvmTargetEnum = Class.forName("org.jetbrains.kotlin.gradle.dsl.JvmTarget")
+                        val jvm17 = jvmTargetEnum.getField("JVM_17").get(null)
+                        jvmTargetProp.javaClass
+                            .getMethod("set", Object::class.java)
+                            .invoke(jvmTargetProp, jvm17)
+                    } catch (_: Exception) {}
+                }
+            }
         }
     }
-    if (state.executed) alignJvm() else afterEvaluate { alignJvm() }
+    project.evaluationDependsOn(":app")
 }
 
 tasks.register<Delete>("clean") {
