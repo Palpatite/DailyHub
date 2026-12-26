@@ -327,6 +327,7 @@ class _HomeShellState extends State<HomeShell>
       unawaited(AutoSync.pause());
     }
     if (state == AppLifecycleState.resumed) {
+      WidgetsBinding.instance.scheduleFrame();
       final left = _leftAt;
       _leftAt = null;
       if (left != null && DateTime.now().difference(left) >= _awayForReplay) {

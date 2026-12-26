@@ -211,6 +211,35 @@ class MarkdownTodosController extends ChangeNotifier {
         }
       });
 
+  Future<bool> edit(MarkdownTodoItem item, String newText) =>
+      _serialized(() async {
+        final cleaned = newText.trim();
+        if (!isBound || cleaned.isEmpty) return false;
+        try {
+          final current = await _storage.readText(_uri);
+          final idx = MarkdownTodoParser.findMatchingLineIndex(current, item);
+          if (idx == null) {
+            _rawContent = current;
+            _items = MarkdownTodoParser.parse(current);
+            _error = '原文件已被外部修改，已自动刷新列表';
+            notifyListeners();
+            return false;
+          }
+          final updated = MarkdownTodoParser.editLine(current, idx, cleaned);
+          await _storage.writeText(_uri, updated);
+          _rawContent = updated;
+          _items = MarkdownTodoParser.parse(updated);
+          _error = null;
+          _syncWidget();
+          notifyListeners();
+          return true;
+        } catch (e) {
+          _error = '修改待办失败：$e';
+          notifyListeners();
+          return false;
+        }
+      });
+
   Future<bool> delete(MarkdownTodoItem item) => _serialized(() async {
         if (!isBound) return false;
         try {

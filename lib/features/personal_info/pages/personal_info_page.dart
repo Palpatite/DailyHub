@@ -20,8 +20,11 @@ class PersonalInfoPage extends StatefulWidget {
 }
 
 class _PersonalInfoPageState extends State<PersonalInfoPage> {
-  PersonalInfoGroup? _filter;
+  static const _ungroupedLabel = '未分组';
+
+  PersonalInfoGroup _activeGroup = PersonalInfoGroup.address;
   final Set<String> _revealedIds = {};
+  final Set<String> _collapsedTags = {};
   final TextEditingController _searchCtrl = TextEditingController();
   bool _searching = false;
   String _query = '';
@@ -32,33 +35,51 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     super.dispose();
   }
 
+  /// Multi-keyword case-insensitive search across all fields & tags.
   bool _matchesQuery(PersonalInfoEntry e, String q) {
-    if (q.isEmpty) return true;
-    final lower = q.toLowerCase();
-    if (e.title.toLowerCase().contains(lower)) return true;
-    if (e.subTag.toLowerCase().contains(lower)) return true;
-    if (e.recipient.toLowerCase().contains(lower)) return true;
-    if (e.phone.toLowerCase().contains(lower)) return true;
-    if (e.detail.toLowerCase().contains(lower)) return true;
-    if (e.note.toLowerCase().contains(lower)) return true;
+    final trimmed = q.trim();
+    if (trimmed.isEmpty) return true;
+    final tokens = trimmed
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) return true;
+
+    final haystack = StringBuffer()
+      ..write(e.group.label)
+      ..write(' ')
+      ..write(e.title)
+      ..write(' ')
+      ..write(e.subTag)
+      ..write(' ')
+      ..write(e.recipient)
+      ..write(' ')
+      ..write(e.phone)
+      ..write(' ')
+      ..write(e.detail)
+      ..write(' ')
+      ..write(e.note);
     for (final s in e.specs) {
-      if (s.label.toLowerCase().contains(lower) ||
-          s.value.toLowerCase().contains(lower)) {
-        return true;
-      }
+      haystack
+        ..write(' ')
+        ..write(s.label)
+        ..write(' ')
+        ..write(s.value);
     }
-    return false;
+    final text = haystack.toString().toLowerCase();
+    return tokens.every(text.contains);
   }
 
-  Future<void> _copy(PersonalInfoEntry entry) async {
-    final text = entry.copyText;
-    if (text.isEmpty) {
-      AppSnackbar.warning(context, '该条目暂无可复制内容');
+  Future<void> _copyText(String text, String label) async {
+    final clean = text.trim();
+    if (clean.isEmpty) {
+      AppSnackbar.warning(context, '暂无可复制内容');
       return;
     }
-    await Clipboard.setData(ClipboardData(text: text));
+    await Clipboard.setData(ClipboardData(text: clean));
     if (!mounted) return;
-    AppSnackbar.success(context, '已复制「${entry.title}」');
+    AppSnackbar.success(context, '已复制「$label」');
   }
 
   Future<void> _confirmDelete(
@@ -67,7 +88,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
   ) async {
     final ok = await showAppConfirmDialog(
       context,
-      title: '删除常用信息',
+      title: '删除档案',
       message: '确定删除「${entry.title}」吗？',
       confirmLabel: '删除',
       icon: LucideIcons.trash2,
@@ -75,14 +96,33 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     if (ok == true) await ctrl.deleteEntry(entry.id);
   }
 
+  List<(String tag, List<PersonalInfoEntry> items)> _groupByTag(
+    List<PersonalInfoEntry> entries,
+  ) {
+    final grouped = <String, List<PersonalInfoEntry>>{};
+    for (final e in entries) {
+      final tag = e.subTag.trim().isEmpty ? _ungroupedLabel : e.subTag.trim();
+      grouped.putIfAbsent(tag, () => []).add(e);
+    }
+    final keys = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == _ungroupedLabel) return 1;
+        if (b == _ungroupedLabel) return -1;
+        return a.compareTo(b);
+      });
+    return [for (final k in keys) (k, grouped[k]!)];
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<PersonalInfoController>();
-    final baseItems =
-        _filter == null ? ctrl.entries : ctrl.entriesByGroup(_filter!);
-    final items = baseItems
+    final isGlobalSearch = _searching && _query.isNotEmpty;
+    final source =
+        isGlobalSearch ? ctrl.entries : ctrl.entriesByGroup(_activeGroup);
+    final items = source
         .where((e) => _matchesQuery(e, _query))
         .toList(growable: false);
+    final groups = _groupByTag(items);
     final scheme = context.colors;
 
     return Scaffold(
@@ -91,7 +131,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
         actions: [
           GlassIconButton(
             icon: _searching ? LucideIcons.x : LucideIcons.search,
-            tooltip: _searching ? '关闭搜索' : '搜索档案',
+            tooltip: _searching ? '关闭搜索' : '全局搜索档案',
             onTap: () => setState(() {
               _searching = !_searching;
               if (!_searching) {
@@ -106,7 +146,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
             tooltip: '新增档案',
             onTap: () => showPersonalInfoSheet(
               context,
-              initialGroup: _filter ?? PersonalInfoGroup.address,
+              initialGroup: _activeGroup,
             ),
           ),
           const SizedBox(width: 16),
@@ -120,8 +160,17 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
               controller: _searchCtrl,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: '搜索档案',
+                labelText: '全局搜索档案',
                 prefixIcon: const Icon(LucideIcons.search, size: 17),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(LucideIcons.x, size: 16),
+                        onPressed: () => setState(() {
+                          _searchCtrl.clear();
+                          _query = '';
+                        }),
+                      )
+                    : null,
                 isDense: true,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -131,48 +180,49 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
             ),
             const SizedBox(height: 12),
           ],
-          Entrance(
-            child: SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final (value, label) in <(PersonalInfoGroup?, String)>[
-                    (null, '全部'),
-                    for (final g in PersonalInfoGroup.values) (g, g.label),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: GestureDetector(
-                        onTap: () => setState(() => _filter = value),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _filter == value
-                                ? scheme.primary
-                                : scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: _filter == value
-                                  ? scheme.onPrimary
-                                  : context.tokens.muted,
+          if (!isGlobalSearch) ...[
+            Entrance(
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    for (final g in PersonalInfoGroup.values)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _activeGroup = g),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _activeGroup == g
+                                  ? scheme.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              g.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _activeGroup == g
+                                    ? scheme.onPrimary
+                                    : context.tokens.muted,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+          ],
           if (items.isEmpty)
             Entrance(
               index: 1,
@@ -189,60 +239,131 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        _query.isNotEmpty ? '未找到匹配的档案' : '暂无个人常用信息',
+                        isGlobalSearch
+                            ? '未找到匹配的档案'
+                            : '暂无${_activeGroup.label}',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: scheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '可收纳快递地址、自由规格尺码档案（衣服/鞋子/裤子）与常用速查卡，一键复制并随 S3 同步',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: context.tokens.muted,
-                        ),
-                      ),
                       const SizedBox(height: 14),
-                      FilledButton.icon(
-                        onPressed: () => showPersonalInfoSheet(
-                          context,
-                          initialGroup: _filter ?? PersonalInfoGroup.address,
+                      if (!isGlobalSearch)
+                        FilledButton.icon(
+                          onPressed: () => showPersonalInfoSheet(
+                            context,
+                            initialGroup: _activeGroup,
+                          ),
+                          icon: const Icon(LucideIcons.plus, size: 16),
+                          label: Text('添加${_activeGroup.label}'),
                         ),
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: const Text('立即添加'),
-                      ),
                     ],
                   ),
                 ),
               ),
             )
           else
-            for (var i = 0; i < items.length; i++) ...[
-              Entrance(
-                index: i + 1,
-                child: _PersonalInfoCard(
-                  entry: items[i],
-                  revealed: !items[i].sensitive ||
-                      _revealedIds.contains(items[i].id),
-                  onToggleReveal: items[i].sensitive
-                      ? () => setState(() {
-                            if (!_revealedIds.remove(items[i].id)) {
-                              _revealedIds.add(items[i].id);
-                            }
-                          })
-                      : null,
-                  onCopy: () => _copy(items[i]),
-                  onEdit: () =>
-                      showPersonalInfoSheet(context, editing: items[i]),
-                  onDelete: () => _confirmDelete(ctrl, items[i]),
-                ),
+            for (final (tag, groupItems) in groups) ...[
+              _CollapsibleTagHeader(
+                tag: tag,
+                count: groupItems.length,
+                collapsed: _collapsedTags.contains('${_activeGroup.name}:$tag'),
+                onToggle: () => setState(() {
+                  final key = '${_activeGroup.name}:$tag';
+                  if (!_collapsedTags.remove(key)) {
+                    _collapsedTags.add(key);
+                  }
+                }),
               ),
-              const SizedBox(height: 10),
+              if (!_collapsedTags.contains('${_activeGroup.name}:$tag')) ...[
+                const SizedBox(height: 6),
+                for (final entry in groupItems) ...[
+                  _PersonalInfoCard(
+                    entry: entry,
+                    showGroupBadge: isGlobalSearch,
+                    revealed: !entry.sensitive || _revealedIds.contains(entry.id),
+                    onToggleReveal: entry.sensitive
+                        ? () => setState(() {
+                              if (!_revealedIds.remove(entry.id)) {
+                                _revealedIds.add(entry.id);
+                              }
+                            })
+                        : null,
+                    onCopyAll: () => _copyText(entry.copyText, entry.title),
+                    onCopyField: (text, fieldLabel) =>
+                        _copyText(text, fieldLabel),
+                    onEdit: () =>
+                        showPersonalInfoSheet(context, editing: entry),
+                    onDelete: () => _confirmDelete(ctrl, entry),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ] else
+                const SizedBox(height: 8),
             ],
         ],
+      ),
+    );
+  }
+}
+
+class _CollapsibleTagHeader extends StatelessWidget {
+  const _CollapsibleTagHeader({
+    required this.tag,
+    required this.count,
+    required this.collapsed,
+    required this.onToggle,
+  });
+
+  final String tag;
+  final int count;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+              size: 16,
+              color: muted,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              tag,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -251,17 +372,21 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
 class _PersonalInfoCard extends StatelessWidget {
   const _PersonalInfoCard({
     required this.entry,
+    required this.showGroupBadge,
     required this.revealed,
     required this.onToggleReveal,
-    required this.onCopy,
+    required this.onCopyAll,
+    required this.onCopyField,
     required this.onEdit,
     required this.onDelete,
   });
 
   final PersonalInfoEntry entry;
+  final bool showGroupBadge;
   final bool revealed;
   final VoidCallback? onToggleReveal;
-  final VoidCallback onCopy;
+  final VoidCallback onCopyAll;
+  final void Function(String text, String label) onCopyField;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -304,7 +429,7 @@ class _PersonalInfoCard extends StatelessWidget {
                         Flexible(
                           child: Text(
                             entry.title,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 15,
@@ -313,28 +438,27 @@ class _PersonalInfoCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            entry.group == PersonalInfoGroup.size &&
-                                    entry.subTag.isNotEmpty
-                                ? entry.subTag
-                                : entry.group.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
+                        if (showGroupBadge) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              entry.group.label,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: muted,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -350,14 +474,14 @@ class _PersonalInfoCard extends StatelessWidget {
                       onPressed: onToggleReveal,
                     ),
                   IconButton(
-                    tooltip: '一键复制',
+                    tooltip: '复制整卡',
                     icon: Icon(
                       LucideIcons.copy,
                       size: 17,
                       color: scheme.primary,
                     ),
                     visualDensity: VisualDensity.compact,
-                    onPressed: onCopy,
+                    onPressed: onCopyAll,
                   ),
                   PopupMenuButton<String>(
                     icon: Icon(
@@ -379,7 +503,7 @@ class _PersonalInfoCard extends StatelessWidget {
               const SizedBox(height: 8),
               if (!revealed)
                 Text(
-                  '••••••••••••（点击眼睛查看，或直接点击右上角复制）',
+                  '••••••••••••（点击眼睛查看，或点击复制图标）',
                   style: TextStyle(fontSize: 13, color: muted),
                 )
               else ...[
@@ -409,18 +533,84 @@ class _PersonalInfoCard extends StatelessWidget {
                 ],
                 if (entry.group == PersonalInfoGroup.custom &&
                     entry.detail.isNotEmpty)
-                  Text(
-                    entry.detail,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.45,
-                      color: scheme.onSurface,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.detail,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '复制此项',
+                        icon: Icon(
+                          LucideIcons.copy,
+                          size: 15,
+                          color: muted,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onCopyField(entry.detail, entry.title),
+                      ),
+                    ],
                   ),
-                if (entry.specs.isNotEmpty) ...[
-                  if (entry.group == PersonalInfoGroup.custom &&
-                      entry.detail.isNotEmpty)
-                    const SizedBox(height: 8),
+                if (entry.group == PersonalInfoGroup.custom &&
+                    entry.specs.isNotEmpty) ...[
+                  if (entry.detail.isNotEmpty) const SizedBox(height: 6),
+                  for (final spec in entry.specs)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest
+                            .withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          if (spec.label.isNotEmpty) ...[
+                            Text(
+                              spec.label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: muted,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              spec.value,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '单独复制',
+                            icon: Icon(
+                              LucideIcons.copy,
+                              size: 15,
+                              color: scheme.primary,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => onCopyField(
+                              spec.value.isNotEmpty ? spec.value : spec.label,
+                              spec.label.isNotEmpty ? spec.label : entry.title,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                if (entry.group == PersonalInfoGroup.size &&
+                    entry.specs.isNotEmpty)
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -463,7 +653,6 @@ class _PersonalInfoCard extends StatelessWidget {
                         ),
                     ],
                   ),
-                ],
                 if (entry.note.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(

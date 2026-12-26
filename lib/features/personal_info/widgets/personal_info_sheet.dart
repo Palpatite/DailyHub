@@ -101,6 +101,8 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
       }
     } else if (_group == PersonalInfoGroup.size) {
       _specRows.add(_SpecRowState(label: '尺码'));
+    } else if (_group == PersonalInfoGroup.custom) {
+      _specRows.add(_SpecRowState());
     }
   }
 
@@ -156,7 +158,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
       await ctrl.addEntry(
         group: _group,
         title: title,
-        subTag: _group == PersonalInfoGroup.size ? _subTagCtrl.text : '',
+        subTag: _subTagCtrl.text,
         recipient: _group == PersonalInfoGroup.address ? _recipientCtrl.text : '',
         phone: _group == PersonalInfoGroup.address ? _phoneCtrl.text : '',
         detail: _group == PersonalInfoGroup.size ? '' : _detailCtrl.text,
@@ -169,7 +171,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
         editing.copyWith(
           group: _group,
           title: title,
-          subTag: _group == PersonalInfoGroup.size ? _subTagCtrl.text : '',
+          subTag: _subTagCtrl.text,
           recipient:
               _group == PersonalInfoGroup.address ? _recipientCtrl.text : '',
           phone: _group == PersonalInfoGroup.address ? _phoneCtrl.text : '',
@@ -183,6 +185,21 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
     if (!mounted) return;
     Navigator.of(context).pop();
     AppSnackbar.success(context, editing == null ? '已添加常用信息' : '已更新常用信息');
+  }
+
+  List<String> _suggestedGroupTags(BuildContext context) {
+    final existing = context
+        .read<PersonalInfoController>()
+        .entriesByGroup(_group)
+        .map((e) => e.subTag.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    final defaults = switch (_group) {
+      PersonalInfoGroup.size => _sizeTags,
+      PersonalInfoGroup.address => const ['本人', '家人', '公司'],
+      PersonalInfoGroup.custom => const ['账号', '开票', '证件', '宽带'],
+    };
+    return {...existing, ...defaults}.toList(growable: false);
   }
 
   @override
@@ -213,11 +230,11 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                     selected: _group == g,
                     onSelected: (_) => setState(() {
                       _group = g;
-                      if (g == PersonalInfoGroup.size) {
-                        if (_subTagCtrl.text.isEmpty) _subTagCtrl.text = '上衣';
-                        if (_specRows.isEmpty) {
-                          _specRows.add(_SpecRowState(label: '尺码'));
-                        }
+                      if (g == PersonalInfoGroup.size && _specRows.isEmpty) {
+                        _specRows.add(_SpecRowState(label: '尺码'));
+                      } else if (g == PersonalInfoGroup.custom &&
+                          _specRows.isEmpty) {
+                        _specRows.add(_SpecRowState());
                       }
                     }),
                     visualDensity: VisualDensity.compact,
@@ -261,6 +278,42 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               onChanged: (_) {
                 if (_titleError != null) setState(() => _titleError = null);
               },
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _group == PersonalInfoGroup.size
+                  ? '品类 / 分组标签（支持自定义，同标签自动分组）'
+                  : '分组标签（可选，同标签自动分组）',
+              style: sheetLabelStyle(context),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in _suggestedGroupTags(context))
+                  ChoiceChip(
+                    label: Text(tag, style: const TextStyle(fontSize: 12)),
+                    selected: _subTagCtrl.text.trim() == tag,
+                    onSelected: (sel) =>
+                        setState(() => _subTagCtrl.text = sel ? tag : ''),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _subTagCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: _group == PersonalInfoGroup.size
+                    ? '自定义品类标签'
+                    : '自定义分组标签',
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
             ),
             const SizedBox(height: 10),
 
@@ -308,22 +361,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
             ],
 
             if (_group == PersonalInfoGroup.size) ...[
-              Text('品类标签', style: sheetLabelStyle(context)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final tag in _sizeTags)
-                    ChoiceChip(
-                      label: Text(tag, style: const TextStyle(fontSize: 12)),
-                      selected: _subTagCtrl.text.trim() == tag,
-                      onSelected: (_) => setState(() => _subTagCtrl.text = tag),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -393,9 +430,9 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
             if (_group == PersonalInfoGroup.custom) ...[
               TextField(
                 controller: _detailCtrl,
-                maxLines: 3,
+                maxLines: 2,
                 decoration: InputDecoration(
-                  labelText: '主要内容（支持一键复制）',
+                  labelText: '主内容（可选）',
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -404,12 +441,12 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: Text('附加自定义字段（可选）', style: sheetLabelStyle(context)),
+                    child: Text('多条信息（每条支持单独一键复制）', style: sheetLabelStyle(context)),
                   ),
                   TextButton.icon(
                     onPressed: () => _addSpecRow(),
                     icon: const Icon(LucideIcons.plus, size: 15),
-                    label: const Text('新增字段'),
+                    label: const Text('新增一条'),
                   ),
                 ],
               ),

@@ -107,6 +107,7 @@ class ItemsController extends ChangeNotifier {
     required DateTime expiryDate,
     int? remindDaysBefore,
     String note = '',
+    String tag = '',
     String storageLocation = '',
     DateTime? openedDate,
     int? paoDays,
@@ -134,6 +135,7 @@ class ItemsController extends ChangeNotifier {
       expiryDate: DateTime(expiryDate.year, expiryDate.month, expiryDate.day),
       remindDaysBefore: lead,
       note: note.trim(),
+      tag: tag.trim(),
       storageLocation: storageLocation.trim(),
       openedDate: openedDate == null
           ? null
@@ -221,6 +223,7 @@ class ItemsController extends ChangeNotifier {
       clearPrice: cleanPrice == null,
       currency: cleanCurrency,
       exchangeRate: cleanRate,
+      tag: updated.tag.trim(),
       updatedAt: DateTime.now(),
     );
     _items[idx] = stamped;

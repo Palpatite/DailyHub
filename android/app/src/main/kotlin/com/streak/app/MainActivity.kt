@@ -240,6 +240,24 @@ class MainActivity : FlutterFragmentActivity() {
         return uri.lastPathSegment ?: "todo.md"
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshWindowInsets()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshWindowInsets()
+        }
+    }
+
+    private fun refreshWindowInsets() {
+        val decor = window?.decorView ?: return
+        decor.post { decor.requestApplyInsets() }
+        decor.postDelayed({ decor.requestApplyInsets() }, 120L)
+    }
+
     override fun onDestroy() {
         if (live === this) live = null
         pendingSafResult?.success(null)

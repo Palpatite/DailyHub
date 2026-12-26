@@ -148,6 +148,19 @@ class MarkdownTodoParser {
     return '$content$eol$newLine$eol';
   }
 
+  static String editLine(String content, int lineIndex, String newText) {
+    final cleaned = newText.trim().replaceAll(RegExp(r'[\r\n]+'), ' ');
+    if (cleaned.isEmpty) return content;
+    final lines = _tokenize(content);
+    if (lineIndex < 0 || lineIndex >= lines.length) return content;
+    final match = _taskPattern.firstMatch(lines[lineIndex].text);
+    if (match == null) return content;
+    final prefix = match.group(1)!;
+    final mark = match.group(2)!;
+    lines[lineIndex] = _RawLine('$prefix[$mark] $cleaned', lines[lineIndex].eol);
+    return _join(lines);
+  }
+
   static String deleteLine(String content, int lineIndex) {
     final lines = _tokenize(content);
     if (lineIndex < 0 || lineIndex >= lines.length) return content;

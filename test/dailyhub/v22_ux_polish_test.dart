@@ -192,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('档案'), findsOneWidget);
-    expect(find.text('Nike 跑鞋'), findsOneWidget);
+    // Default group is 快递地址 (公司 visible, Nike 跑鞋 in 尺码档案)
     expect(find.text('公司'), findsOneWidget);
 
     await tester.tap(find.byIcon(LucideIcons.search));

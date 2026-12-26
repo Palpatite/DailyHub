@@ -94,6 +94,7 @@ class TrackedItem {
     required this.expiryDate,
     this.remindDaysBefore = 30,
     this.note = '',
+    this.tag = '',
     this.storageLocation = '',
     this.openedDate,
     this.paoDays,
@@ -118,6 +119,7 @@ class TrackedItem {
   final DateTime expiryDate;
   final int remindDaysBefore;
   final String note;
+  final String tag;
   final String storageLocation;
   final DateTime? openedDate;
   final int? paoDays;
@@ -232,6 +234,7 @@ class TrackedItem {
     DateTime? expiryDate,
     int? remindDaysBefore,
     String? note,
+    String? tag,
     String? storageLocation,
     DateTime? openedDate,
     bool clearOpenedDate = false,
@@ -263,6 +266,7 @@ class TrackedItem {
         expiryDate: expiryDate ?? this.expiryDate,
         remindDaysBefore: remindDaysBefore ?? this.remindDaysBefore,
         note: note ?? this.note,
+        tag: tag ?? this.tag,
         storageLocation: storageLocation ?? this.storageLocation,
         openedDate: clearOpenedDate ? null : (openedDate ?? this.openedDate),
         paoDays: clearPaoDays ? null : (paoDays ?? this.paoDays),
@@ -292,6 +296,7 @@ class TrackedItem {
         'expiryDate': _dateOnly(expiryDate).toIso8601String(),
         'remindDaysBefore': remindDaysBefore,
         'note': note,
+        if (tag.isNotEmpty) 'tag': tag,
         'storageLocation': storageLocation,
         if (openedDate != null)
           'openedDate': _dateOnly(openedDate!).toIso8601String(),
@@ -321,6 +326,7 @@ class TrackedItem {
         remindDaysBefore: ((map['remindDaysBefore'] as num?)?.toInt() ?? 30)
             .clamp(0, 3650),
         note: (map['note'] as String?) ?? '',
+        tag: (map['tag'] as String?) ?? '',
         storageLocation: (map['storageLocation'] as String?) ?? '',
         openedDate: map['openedDate'] is String
             ? DateTime.tryParse(map['openedDate'] as String)

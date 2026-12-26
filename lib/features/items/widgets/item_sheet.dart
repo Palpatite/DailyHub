@@ -47,6 +47,7 @@ class _ItemSheetState extends State<_ItemSheet> {
 
   late ItemCategory _category;
   late final TextEditingController _nameCtrl;
+  late final TextEditingController _tagCtrl;
   late final TextEditingController _noteCtrl;
   late final TextEditingController _locationCtrl;
   late final TextEditingController _paoCtrl;
@@ -80,6 +81,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     final today = DateTime(now.year, now.month, now.day);
     _category = e?.category ?? widget.initialCategory;
     _nameCtrl = TextEditingController(text: e?.name ?? '');
+    _tagCtrl = TextEditingController(text: e?.tag ?? '');
     _noteCtrl = TextEditingController(text: e?.note ?? '');
     _locationCtrl = TextEditingController(text: e?.storageLocation ?? '');
     _paoCtrl = TextEditingController(
@@ -139,6 +141,7 @@ class _ItemSheetState extends State<_ItemSheet> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _tagCtrl.dispose();
     _noteCtrl.dispose();
     _locationCtrl.dispose();
     _paoCtrl.dispose();
@@ -310,6 +313,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         expiryDate: _expiryDate,
         remindDaysBefore: remindDays,
         note: _noteCtrl.text,
+        tag: _tagCtrl.text,
         storageLocation: keepLocation ? _locationCtrl.text : '',
         openedDate: _category == ItemCategory.medicine ? _openedDate : null,
         paoDays: _category == ItemCategory.medicine && pao != null && pao > 0
@@ -343,6 +347,7 @@ class _ItemSheetState extends State<_ItemSheet> {
           expiryDate: _expiryDate,
           remindDaysBefore: remindDays,
           note: _noteCtrl.text.trim(),
+          tag: _tagCtrl.text.trim(),
           storageLocation: keepLocation ? _locationCtrl.text.trim() : '',
           openedDate: _category == ItemCategory.medicine ? _openedDate : null,
           clearOpenedDate:
@@ -391,6 +396,23 @@ class _ItemSheetState extends State<_ItemSheet> {
       context,
       editing == null ? '已添加${_category.label}并设置提醒' : '已更新${_category.label}',
     );
+  }
+
+  List<String> _suggestedTags(BuildContext context) {
+    final existing = context
+        .read<ItemsController>()
+        .allItems
+        .where((i) => i.category == _category && i.tag.trim().isNotEmpty)
+        .map((i) => i.tag.trim())
+        .toSet();
+    final defaults = switch (_category) {
+      ItemCategory.medicine => const ['常备药', '保健品', '零食', '饮品'],
+      ItemCategory.electronics => const ['办公', '影音', '数码配件'],
+      ItemCategory.consumable => const ['个护', '家电', '日用'],
+      ItemCategory.subscription => const ['AI', '影音', '云服务', '效率'],
+      ItemCategory.document => const ['出行', '身份', '驾照'],
+    };
+    return {...existing, ...defaults}.toList(growable: false);
   }
 
   String get _expiryLabel => switch (_category) {
@@ -449,6 +471,34 @@ class _ItemSheetState extends State<_ItemSheet> {
               onChanged: (_) {
                 if (_nameError != null) setState(() => _nameError = null);
               },
+            ),
+            const SizedBox(height: 10),
+            Text('分组标签（可选，同标签自动分组）', style: sheetLabelStyle(context)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in _suggestedTags(context))
+                  ChoiceChip(
+                    label: Text(t, style: const TextStyle(fontSize: 12)),
+                    selected: _tagCtrl.text.trim() == t,
+                    onSelected: (sel) => setState(() {
+                      _tagCtrl.text = sel ? t : '';
+                    }),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _tagCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: '自定义标签',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
             ),
             const SizedBox(height: 12),
 

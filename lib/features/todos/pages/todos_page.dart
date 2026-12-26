@@ -89,7 +89,6 @@ class _QuickMarkdownTodoSheetState extends State<_QuickMarkdownTodoSheet> {
               autofocus: true,
               enabled: !_saving,
               decoration: const InputDecoration(
-                labelText: '待办内容',
                 prefixIcon: Icon(LucideIcons.listTodo, size: 18),
               ),
               onSubmitted: (_) => _submit(),
@@ -120,9 +119,11 @@ class TodosPage extends StatefulWidget {
 enum _NotesTab { todos, items }
 
 class _TodosPageState extends State<TodosPage> {
+  static const _ungroupedLabel = '未分组';
   final _quickCtrl = TextEditingController();
   _NotesTab _activeTab = _NotesTab.todos;
   ItemCategory? _itemFilter;
+  final Set<String> _collapsedItemTags = {};
 
   @override
   void initState() {
@@ -145,6 +146,43 @@ class _TodosPageState extends State<TodosPage> {
     if (text.isEmpty) return;
     _quickCtrl.clear();
     await todos.add(text);
+  }
+
+  Future<void> _editTodoDialog(
+    MarkdownTodosController todos,
+    MarkdownTodoItem item,
+  ) async {
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditTodoDialog(initialText: item.text),
+    );
+    if (updated == null || !mounted) return;
+    final trimmed = updated.trim();
+    if (trimmed.isEmpty || trimmed == item.text) return;
+    final ok = await todos.edit(item, trimmed);
+    if (!mounted) return;
+    if (ok) {
+      AppSnackbar.success(context, '已修改待办');
+    } else {
+      AppSnackbar.error(context, todos.error ?? '修改待办失败');
+    }
+  }
+
+  List<(String tag, List<TrackedItem> items)> _groupItemsByTag(
+    List<TrackedItem> items,
+  ) {
+    final grouped = <String, List<TrackedItem>>{};
+    for (final item in items) {
+      final tag = item.tag.trim().isEmpty ? _ungroupedLabel : item.tag.trim();
+      grouped.putIfAbsent(tag, () => []).add(item);
+    }
+    final keys = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == _ungroupedLabel) return 1;
+        if (b == _ungroupedLabel) return -1;
+        return a.compareTo(b);
+      });
+    return [for (final k in keys) (k, grouped[k]!)];
   }
 
   Future<void> _confirmDeleteItem(
@@ -292,6 +330,7 @@ class _TodosPageState extends State<TodosPage> {
                   controller: todos,
                   quickCtrl: _quickCtrl,
                   onSubmitQuick: () => _submitQuick(todos),
+                  onEditItem: (item) => _editTodoDialog(todos, item),
                 ),
               ),
             ] else ...[
@@ -355,62 +394,141 @@ class _TodosPageState extends State<TodosPage> {
                           ),
                         ),
                       )
-                    : Card(
-                        margin: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < activeItems.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  indent: 16,
-                                  endIndent: 16,
-                                  color: scheme.outlineVariant
-                                      .withValues(alpha: 0.35),
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (tag, groupItems)
+                              in _groupItemsByTag(activeItems)) ...[
+                            _ItemTagGroupHeader(
+                              tag: tag,
+                              count: groupItems.length,
+                              collapsed: _collapsedItemTags
+                                  .contains('${_itemFilter?.name ?? 'all'}:$tag'),
+                              onToggle: () => setState(() {
+                                final key = '${_itemFilter?.name ?? 'all'}:$tag';
+                                if (!_collapsedItemTags.remove(key)) {
+                                  _collapsedItemTags.add(key);
+                                }
+                              }),
+                            ),
+                            if (!_collapsedItemTags.contains(
+                              '${_itemFilter?.name ?? 'all'}:$tag',
+                            )) ...[
+                              const SizedBox(height: 6),
+                              Card(
+                                margin: EdgeInsets.zero,
+                                child: Column(
+                                  children: [
+                                    for (var i = 0; i < groupItems.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 16,
+                                          endIndent: 16,
+                                          color: scheme.outlineVariant
+                                              .withValues(alpha: 0.35),
+                                        ),
+                                      _TrackedItemTile(
+                                        item: groupItems[i],
+                                        onTap: () => showItemSheet(
+                                          context,
+                                          editing: groupItems[i],
+                                        ),
+                                        onRenew: groupItems[i].canRenew
+                                            ? () async {
+                                                final next = await itemsCtrl
+                                                    .renewItem(groupItems[i].id);
+                                                if (next != null &&
+                                                    context.mounted) {
+                                                  final verb = next.category ==
+                                                          ItemCategory.consumable
+                                                      ? '已记录更换'
+                                                      : '已记录续费';
+                                                  AppSnackbar.success(
+                                                    context,
+                                                    '$verb「${next.name}」，下次到期 ${DateFormat('yyyy-MM-dd').format(next.expiryDate)}',
+                                                  );
+                                                }
+                                              }
+                                            : null,
+                                        onArchive: () async {
+                                          await itemsCtrl
+                                              .archiveItem(groupItems[i].id);
+                                          if (context.mounted) {
+                                            AppSnackbar.info(
+                                              context,
+                                              '已归档「${groupItems[i].name}」并取消提醒',
+                                            );
+                                          }
+                                        },
+                                        onDelete: () => _confirmDeleteItem(
+                                          itemsCtrl,
+                                          groupItems[i],
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              _TrackedItemTile(
-                                item: activeItems[i],
-                                onTap: () => showItemSheet(
-                                  context,
-                                  editing: activeItems[i],
-                                ),
-                                onRenew: activeItems[i].canRenew
-                                    ? () async {
-                                        final next = await itemsCtrl
-                                            .renewItem(activeItems[i].id);
-                                        if (next != null && context.mounted) {
-                                          final verb = next.category ==
-                                                  ItemCategory.consumable
-                                              ? '已记录更换'
-                                              : '已记录续费';
-                                          AppSnackbar.success(
-                                            context,
-                                            '$verb「${next.name}」，下次到期 ${DateFormat('yyyy-MM-dd').format(next.expiryDate)}',
-                                          );
-                                        }
-                                      }
-                                    : null,
-                                onArchive: () async {
-                                  await itemsCtrl.archiveItem(activeItems[i].id);
-                                  if (context.mounted) {
-                                    AppSnackbar.info(
-                                      context,
-                                      '已归档「${activeItems[i].name}」并取消提醒',
-                                    );
-                                  }
-                                },
-                                onDelete: () =>
-                                    _confirmDeleteItem(itemsCtrl, activeItems[i]),
                               ),
-                            ],
+                              const SizedBox(height: 10),
+                            ] else
+                              const SizedBox(height: 6),
                           ],
-                        ),
+                        ],
                       ),
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EditTodoDialog extends StatefulWidget {
+  const _EditTodoDialog({required this.initialText});
+
+  final String initialText;
+
+  @override
+  State<_EditTodoDialog> createState() => _EditTodoDialogState();
+}
+
+class _EditTodoDialogState extends State<_EditTodoDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('修改待办'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        maxLines: 2,
+        onSubmitted: (v) => Navigator.of(context).pop(v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_ctrl.text),
+          child: const Text('保存'),
+        ),
+      ],
     );
   }
 }
@@ -492,11 +610,13 @@ class _MarkdownTodosSection extends StatelessWidget {
     required this.controller,
     required this.quickCtrl,
     required this.onSubmitQuick,
+    required this.onEditItem,
   });
 
   final MarkdownTodosController controller;
   final TextEditingController quickCtrl;
   final VoidCallback onSubmitQuick;
+  final ValueChanged<MarkdownTodoItem> onEditItem;
 
   @override
   Widget build(BuildContext context) {
@@ -619,6 +739,7 @@ class _MarkdownTodosSection extends StatelessWidget {
                 _MarkdownTodoRow(
                   item: item,
                   onToggle: () => controller.toggle(item),
+                  onEdit: () => onEditItem(item),
                   onDelete: () => controller.delete(item),
                 ),
             const SizedBox(height: 8),
@@ -629,7 +750,6 @@ class _MarkdownTodosSection extends StatelessWidget {
                     controller: quickCtrl,
                     decoration: const InputDecoration(
                       isDense: true,
-                      labelText: '添加待办',
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 11,
@@ -657,54 +777,122 @@ class _MarkdownTodoRow extends StatelessWidget {
   const _MarkdownTodoRow({
     required this.item,
     required this.onToggle,
+    required this.onEdit,
     required this.onDelete,
   });
 
   final MarkdownTodoItem item;
   final VoidCallback onToggle;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Row(
+        children: [
+          Checkbox(
+            value: item.done,
+            onChanged: (_) => onToggle(),
+            visualDensity: VisualDensity.compact,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onEdit,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: DefaultTextStyle.of(context).style.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        decoration:
+                            item.done ? TextDecoration.lineThrough : null,
+                        color: item.done
+                            ? context.tokens.muted
+                            : scheme.onSurface,
+                      ),
+                  child: Text(item.text),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '删除待办',
+            icon: Icon(
+              LucideIcons.trash2,
+              size: 16,
+              color: context.tokens.muted,
+            ),
+            visualDensity: VisualDensity.compact,
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemTagGroupHeader extends StatelessWidget {
+  const _ItemTagGroupHeader({
+    required this.tag,
+    required this.count,
+    required this.collapsed,
+    required this.onToggle,
+  });
+
+  final String tag;
+  final int count;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       onTap: onToggle,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         child: Row(
           children: [
-            Checkbox(
-              value: item.done,
-              onChanged: (_) => onToggle(),
-              visualDensity: VisualDensity.compact,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
+            Icon(
+              collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+              size: 16,
+              color: muted,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              tag,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
               ),
             ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 200),
-                style: DefaultTextStyle.of(context).style.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      decoration: item.done ? TextDecoration.lineThrough : null,
-                      color:
-                          item.done ? context.tokens.muted : scheme.onSurface,
-                    ),
-                child: Text(item.text),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(99),
               ),
-            ),
-            IconButton(
-              tooltip: '删除待办',
-              icon: Icon(
-                LucideIcons.trash2,
-                size: 16,
-                color: context.tokens.muted,
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
               ),
-              visualDensity: VisualDensity.compact,
-              onPressed: onDelete,
             ),
           ],
         ),
@@ -897,98 +1085,133 @@ class _TrackedItemTile extends StatelessWidget {
         item.channel,
     ];
 
-    return ListTile(
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: statusColor.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(_icon, color: statusColor, size: 19),
-      ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              item.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Text(
-              badgeText,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: statusColor,
-              ),
-            ),
-          ),
-        ],
-      ),
-      subtitle: Text(
-        metaParts.join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: context.tokens.muted),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (onRenew != null)
-            TextButton(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: onRenew,
-              child: Text(
-                item.category == ItemCategory.consumable ? '已更换' : '已续费',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-            ),
-          PopupMenuButton<String>(
-            icon: Icon(LucideIcons.ellipsisVertical,
-                size: 18, color: context.tokens.muted),
-            onSelected: (value) {
-              switch (value) {
-                case 'renew':
-                  onRenew?.call();
-                case 'edit':
-                  onTap();
-                case 'archive':
-                  onArchive();
-                case 'delete':
-                  onDelete();
-              }
-            },
-            itemBuilder: (_) => [
-              if (onRenew != null)
-                PopupMenuItem(
-                  value: 'renew',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Row 1: Icon + full item name (priority space, up to 2 lines) + compact countdown badge
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(_icon, color: statusColor, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
                   child: Text(
-                    item.category == ItemCategory.consumable
-                        ? '已更换（顺延下期）'
-                        : '已续费（顺延下期）',
+                    item.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      height: 1.3,
+                    ),
                   ),
                 ),
-              const PopupMenuItem(value: 'edit', child: Text('编辑')),
-              const PopupMenuItem(value: 'archive', child: Text('归档')),
-              const PopupMenuItem(value: 'delete', child: Text('删除')),
-            ],
-          ),
-        ],
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // Row 2: Compact metadata on left, renew action & overflow menu on right
+            Row(
+              children: [
+                const SizedBox(width: 46),
+                Expanded(
+                  child: Text(
+                    metaParts.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.tokens.muted,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+                if (onRenew != null)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: onRenew,
+                    child: Text(
+                      item.category == ItemCategory.consumable ? '已更换' : '已续费',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    LucideIcons.ellipsisVertical,
+                    size: 17,
+                    color: context.tokens.muted,
+                  ),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'renew':
+                        onRenew?.call();
+                      case 'edit':
+                        onTap();
+                      case 'archive':
+                        onArchive();
+                      case 'delete':
+                        onDelete();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (onRenew != null)
+                      PopupMenuItem(
+                        value: 'renew',
+                        child: Text(
+                          item.category == ItemCategory.consumable
+                              ? '已更换（顺延下期）'
+                              : '已续费（顺延下期）',
+                        ),
+                      ),
+                    const PopupMenuItem(value: 'edit', child: Text('编辑')),
+                    const PopupMenuItem(value: 'archive', child: Text('归档')),
+                    const PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
