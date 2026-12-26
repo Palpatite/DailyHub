@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/features/tools/data/reader_prefs.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class MarkdownViewerPage extends StatefulWidget {
@@ -37,6 +39,7 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
   @override
   void initState() {
     super.initState();
+    _fontSize = ReaderPrefs.markdownFontSize();
     if (widget.initialMarkdown != null) {
       _content = widget.initialMarkdown;
       _loading = false;
@@ -80,17 +83,22 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
   }
 
   void _stepFont(double delta) {
-    setState(() {
-      _fontSize = (_fontSize + delta).clamp(_minFont, _maxFont);
-    });
+    final next = (_fontSize + delta).clamp(_minFont, _maxFont);
+    setState(() => _fontSize = next);
+    unawaited(ReaderPrefs.saveMarkdownFontSize(next));
   }
 
   Future<void> _handleLink(String? href) async {
     if (href == null || href.trim().isEmpty) return;
     final uri = Uri.tryParse(href.trim());
     if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (opened) return;
+      try {
+        final opened =
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (opened) return;
+      } catch (_) {
+        // Fall through to clipboard copy.
+      }
     }
     await Clipboard.setData(ClipboardData(text: href));
     if (mounted) AppSnackbar.info(context, '已复制链接：$href');
