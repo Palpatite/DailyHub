@@ -24,6 +24,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var safChannel: MethodChannel? = null
     private var pendingSafResult: MethodChannel.Result? = null
     private val safExecutor = Executors.newSingleThreadExecutor()
+    private val applyInsetsRunnable = Runnable { window?.decorView?.requestApplyInsets() }
     private var focusChannel: MethodChannel? = null
     private var wasNight: Boolean? = null
 
@@ -245,6 +246,11 @@ class MainActivity : FlutterFragmentActivity() {
         refreshWindowInsets()
     }
 
+    override fun onPause() {
+        window?.decorView?.removeCallbacks(applyInsetsRunnable)
+        super.onPause()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -254,11 +260,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun refreshWindowInsets() {
         val decor = window?.decorView ?: return
-        decor.post { decor.requestApplyInsets() }
-        decor.postDelayed({ decor.requestApplyInsets() }, 120L)
+        decor.removeCallbacks(applyInsetsRunnable)
+        decor.post(applyInsetsRunnable)
+        decor.postDelayed(applyInsetsRunnable, 120L)
     }
 
     override fun onDestroy() {
+        window?.decorView?.removeCallbacks(applyInsetsRunnable)
         if (live === this) live = null
         pendingSafResult?.success(null)
         pendingSafResult = null

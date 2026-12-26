@@ -268,15 +268,20 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
               _CollapsibleTagHeader(
                 tag: tag,
                 count: groupItems.length,
-                collapsed: _collapsedTags.contains('${_activeGroup.name}:$tag'),
-                onToggle: () => setState(() {
-                  final key = '${_activeGroup.name}:$tag';
-                  if (!_collapsedTags.remove(key)) {
-                    _collapsedTags.add(key);
-                  }
-                }),
+                collapsed: !isGlobalSearch &&
+                    _collapsedTags.contains('${_activeGroup.name}:$tag'),
+                onToggle: () {
+                  if (isGlobalSearch) return;
+                  setState(() {
+                    final key = '${_activeGroup.name}:$tag';
+                    if (!_collapsedTags.remove(key)) {
+                      _collapsedTags.add(key);
+                    }
+                  });
+                },
               ),
-              if (!_collapsedTags.contains('${_activeGroup.name}:$tag')) ...[
+              if (isGlobalSearch ||
+                  !_collapsedTags.contains('${_activeGroup.name}:$tag')) ...[
                 const SizedBox(height: 6),
                 for (final entry in groupItems) ...[
                   _PersonalInfoCard(
@@ -338,12 +343,16 @@ class _CollapsibleTagHeader extends StatelessWidget {
               color: muted,
             ),
             const SizedBox(width: 6),
-            Text(
-              tag,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
+            Flexible(
+              child: Text(
+                tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -571,27 +580,43 @@ class _PersonalInfoCard extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          if (spec.label.isNotEmpty) ...[
-                            Text(
-                              spec.label,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
+                          if (spec.label.isNotEmpty && spec.value.isNotEmpty) ...[
+                            Flexible(
+                              flex: 2,
+                              child: Text(
+                                spec.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: muted,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: Text(
-                              spec.value,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onSurface,
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                spec.value,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
                               ),
                             ),
-                          ),
+                          ] else
+                            Expanded(
+                              child: Text(
+                                spec.value.isNotEmpty ? spec.value : spec.label,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
                           IconButton(
                             tooltip: '单独复制',
                             icon: Icon(

@@ -516,7 +516,9 @@ class _EditTodoDialogState extends State<_EditTodoDialog> {
       content: TextField(
         controller: _ctrl,
         autofocus: true,
+        minLines: 1,
         maxLines: 2,
+        textInputAction: TextInputAction.done,
         onSubmitted: (v) => Navigator.of(context).pop(v),
       ),
       actions: [
@@ -870,12 +872,16 @@ class _ItemTagGroupHeader extends StatelessWidget {
               color: muted,
             ),
             const SizedBox(width: 6),
-            Text(
-              tag,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
+            Flexible(
+              child: Text(
+                tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(width: 6),

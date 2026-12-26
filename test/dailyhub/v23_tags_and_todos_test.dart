@@ -125,12 +125,17 @@ void main() {
     expect(find.text('91310000123456'), findsOneWidget);
     expect(find.text('招商银行'), findsOneWidget);
 
-    // Global multi-keyword search finds Nike 跑鞋 even while on 常用信息 tab!
+    // Global multi-keyword search finds Nike 跑鞋 even while on 常用信息 tab,
+    // and finds 家里 even though 本人 was collapsed earlier!
     await tester.tap(find.byIcon(LucideIcons.search));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '运动鞋 42.5');
     await tester.pumpAndSettle();
     expect(find.text('Nike 跑鞋'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '浦东');
+    await tester.pumpAndSettle();
+    expect(find.text('家里'), findsOneWidget);
   });
 
   testWidgets('TodosPage groups items by custom tag with collapsible header and 未分组', (tester) async {
