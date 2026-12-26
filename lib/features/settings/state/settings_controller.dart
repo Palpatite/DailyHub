@@ -102,7 +102,7 @@ class SettingsController extends ChangeNotifier {
     _pastFirst = LocalStore.setting('pastFirst', false);
     _hideTracking = LocalStore.setting('hideTracking', false);
     _hideClean = LocalStore.setting('hideClean', false);
-    _notesEnabled = LocalStore.setting('notesEnabled', true);
+    _notesEnabled = LocalStore.setting('notesEnabled', false);
     _trackingOption = LocalStore.setting('trackingOption', false);
     _showTodayProgress = LocalStore.setting('showTodayProgress', true);
     _todayWeekStrip = LocalStore.setting('todayWeekStrip', false);
@@ -114,8 +114,8 @@ class SettingsController extends ChangeNotifier {
     _secondChances = LocalStore.setting('secondChances', true);
     Habit.secondChances = _secondChances;
     _appLockMode = LocalStore.setting('appLockMode', 0);
-    _islandEnabled = LocalStore.setting('islandEnabled', true);
-    _deskIsland = LocalStore.setting('deskIsland', true);
+    _islandEnabled = false;
+    _deskIsland = false;
     _minimizeToTray = LocalStore.setting('minimizeToTray', false);
     _startWithWindows = LocalStore.setting('startWithWindows', false);
     _quoteSource = LocalStore.setting('quoteSource', 0);
@@ -154,10 +154,11 @@ class SettingsController extends ChangeNotifier {
         List<String>.from(LocalStore.setting('hiddenTracks', const <String>[]))
             .map(builtInTrackId)
             .toList();
-    _appStyle = LocalStore.setting(
+    final rawStyle = LocalStore.setting(
       'appStyle',
       LocalStore.setting('homeLayout', 0),
     );
+    _appStyle = rawStyle == 1 ? 1 : 0;
     _celebration = CelebrationStyle.values[LocalStore.setting('celebration', 0)
         .clamp(0, CelebrationStyle.values.length - 1)];
     _appLock = LocalStore.setting('appLock', false);
@@ -1046,11 +1047,12 @@ class SettingsController extends ChangeNotifier {
 
   int get appStyle => _appStyle;
   bool get isMinimalStyle => _appStyle == 1;
-  bool get isExpressStyle => _appStyle == 2;
+  bool get isExpressStyle => false;
 
   Future<void> setAppStyle(int value) async {
-    _appStyle = value;
-    await LocalStore.writeSetting('appStyle', value);
+    final normalized = value == 1 ? 1 : 0;
+    _appStyle = normalized;
+    await LocalStore.writeSetting('appStyle', normalized);
     notifyListeners();
   }
 

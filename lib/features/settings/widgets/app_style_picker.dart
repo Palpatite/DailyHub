@@ -30,7 +30,6 @@ class AppStylePicker extends StatelessWidget {
     final options = [
       (context.l10n.style_classic, const _ClassicSkeleton()),
       (context.l10n.style_minimal, const _MinimalSkeleton()),
-      (context.l10n.style_express, const _ExpressSkeleton()),
     ];
 
     return Row(
@@ -168,7 +167,6 @@ class AppStyleLegend extends StatelessWidget {
     final rows = [
       (context.l10n.style_classic, context.l10n.style_classic_desc),
       (context.l10n.style_minimal, context.l10n.style_minimal_desc),
-      (context.l10n.style_express, context.l10n.style_express_desc),
     ];
 
     return Column(

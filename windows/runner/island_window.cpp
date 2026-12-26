@@ -51,7 +51,7 @@ bool IslandWindow::Create() {
   }
 
   window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                            kClass, L"Streak", WS_POPUP, 0, 0, 1, 1, nullptr,
+                            kClass, L"DailyHub", WS_POPUP, 0, 0, 1, 1, nullptr,
                             nullptr, instance, this);
   if (!window_) return false;
 

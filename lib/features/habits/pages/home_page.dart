@@ -33,15 +33,12 @@ import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
-import 'package:streak/features/habits/pages/note_editor_page.dart';
 import 'package:streak/features/items/widgets/item_sheet.dart';
 import 'package:streak/features/focus/widgets/focus_pill.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/widgets/category_editor_sheet.dart';
 import 'package:streak/features/habits/widgets/past_check_notice.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
-import 'package:streak/features/room/data/coin_ledger.dart';
-import 'package:streak/features/room/widgets/coin_burst.dart';
 import 'package:streak/features/habits/widgets/classic_habit_list.dart';
 import 'package:streak/features/habits/widgets/daily_quote.dart';
 import 'package:streak/features/habits/widgets/express_habit_list.dart';
@@ -70,7 +67,6 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
-import 'package:streak/core/extensions/color_extensions.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -150,9 +146,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     return true;
   }
 
-  final _coins = ValueNotifier<int>(0);
-  int _coinAmount = 0;
-
   void _pickCategory(String? category) {
     setState(() => _category = category);
     context.read<SettingsController>().setTodayCategory(category ?? '');
@@ -177,14 +170,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
 
   void _celebrate() => _confetti.value++;
 
-  void _payout(HabitsController controller, DateTime date) {
-    final counted = controller.habits.where((h) => !h.tracking);
-    final due = counted.where((h) => h.isScheduledOn(date));
-    final perfect = due.isNotEmpty && due.every((h) => h.isCompletedOn(date));
-    _coinAmount = CoinLedger.perCheck +
-        (perfect ? CoinLedger.perPerfectDay : 0);
-    _coins.value++;
-  }
+  void _payout(HabitsController controller, DateTime date) {}
 
   void _trackClick(PointerEvent event) {
     if (event is! PointerDownEvent) return;
@@ -229,18 +215,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
             () => run(() => AppNavigator.push(
                   HabitDetailsPage(habitId: habit.id),
                   fullscreenDialog: true,
-                )),
-            false,
-          ),
-          (
-            LucideIcons.notebookPen,
-            context.l10n.add_note,
-            () => run(() => AppNavigator.push(
-                  NoteEditorPage(
-                    habitId: habit.id,
-                    dayKey: AppClock.today().dayKey,
-                    accent: habit.color.shownIn(context),
-                  ),
                 )),
             false,
           ),
@@ -987,15 +961,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                 valueListenable: _confetti,
                 builder: (context, trigger, _) =>
                     CelebrationOverlay(trigger: trigger),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: ValueListenableBuilder<int>(
-                valueListenable: _coins,
-                builder: (context, trigger, _) =>
-                    CoinBurst(trigger: trigger, amount: _coinAmount),
               ),
             ),
           ),
