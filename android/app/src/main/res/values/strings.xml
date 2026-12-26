@@ -13,5 +13,5 @@
     <string name="widget_daily_overview_label">DailyHub · 每日概览</string>
     <string name="widget_daily_overview_description">一眼查看体重变化、今日热量与物品临期提醒</string>
     <string name="widget_item_expiry_label">DailyHub · 物品提醒</string>
-    <string name="widget_item_expiry_description">药品有效期与电子产品保修期临期倒计时</string>
+    <string name="widget_item_expiry_description">药食有效期、电子保修、耗材、订阅与证件提醒</string>
 </resources>

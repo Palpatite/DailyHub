@@ -146,7 +146,7 @@ class ItemExpiryWidget : GlanceAppWidget() {
     ) {
         val name = obj.optString("name")
         val cat = when (obj.optString("category")) {
-            "medicine" -> "药品"
+            "medicine" -> "药食"
             "electronics" -> "电子"
             "consumable" -> "耗材"
             "subscription" -> "订阅"

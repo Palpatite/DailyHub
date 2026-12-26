@@ -484,7 +484,6 @@ class _CalorieGoalDialogState extends State<_CalorieGoalDialog> {
         keyboardType: TextInputType.number,
         decoration: const InputDecoration(
           labelText: '目标热量 (kcal)',
-          hintText: '例如 1800（留空或填 0 关闭）',
           suffixText: 'kcal',
         ),
         onSubmitted: (_) {

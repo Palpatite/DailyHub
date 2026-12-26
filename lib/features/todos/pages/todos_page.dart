@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
-import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/entrance.dart';
@@ -16,7 +15,6 @@ import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/items/widgets/item_sheet.dart';
-import 'package:streak/features/personal_info/pages/personal_info_page.dart';
 import 'package:streak/features/todos/data/markdown_todo_parser.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 
@@ -95,7 +93,6 @@ class _QuickMarkdownTodoSheetState extends State<_QuickMarkdownTodoSheet> {
               enabled: !_saving,
               decoration: const InputDecoration(
                 labelText: '待办内容',
-                hintText: '例如 买护手霜、周末复盘…',
                 prefixIcon: Icon(LucideIcons.listTodo, size: 18),
               ),
               onSubmitted: (_) => _submit(),
@@ -123,8 +120,11 @@ class TodosPage extends StatefulWidget {
   State<TodosPage> createState() => _TodosPageState();
 }
 
+enum _NotesTab { todos, items }
+
 class _TodosPageState extends State<TodosPage> {
   final _quickCtrl = TextEditingController();
+  _NotesTab _activeTab = _NotesTab.todos;
   ItemCategory? _itemFilter;
 
   @override
@@ -176,25 +176,22 @@ class _TodosPageState extends State<TodosPage> {
       appBar: AppBar(
         title: const Text('随记'),
         actions: [
-          GlassIconButton(
-            icon: LucideIcons.idCard,
-            tooltip: '个人常用信息（快递/尺码）',
-            onTap: () => AppNavigator.push(const PersonalInfoPage()),
-          ),
-          const SizedBox(width: 8),
-          if (todos.isBound)
+          if (_activeTab == _NotesTab.todos && todos.isBound)
             GlassIconButton(
               icon: LucideIcons.refreshCw,
               tooltip: '重新读取 Markdown',
               onTap: todos.reload,
             ),
-          if (todos.isBound) const SizedBox(width: 8),
-          GlassIconButton(
-            icon: LucideIcons.folderOpen,
-            tooltip: todos.isBound ? '更换绑定的 Markdown 文件' : '绑定本地 Markdown 文件',
-            onTap: () => todos.bindFile(),
-          ),
-          const SizedBox(width: 8),
+          if (_activeTab == _NotesTab.todos && todos.isBound)
+            const SizedBox(width: 8),
+          if (_activeTab == _NotesTab.todos) ...[
+            GlassIconButton(
+              icon: LucideIcons.folderOpen,
+              tooltip: todos.isBound ? '更换绑定的 Markdown 文件' : '绑定本地 Markdown 文件',
+              onTap: () => todos.bindFile(),
+            ),
+            const SizedBox(width: 8),
+          ],
           MorphMenu(
             icon: LucideIcons.plus,
             tooltip: '新增',
@@ -215,7 +212,7 @@ class _TodosPageState extends State<TodosPage> {
               ),
               (
                 icon: LucideIcons.pill,
-                label: '新建药品',
+                label: '新建药食',
                 onTap: () => showItemSheet(
                   context,
                   initialCategory: ItemCategory.medicine,
@@ -264,143 +261,230 @@ class _TodosPageState extends State<TodosPage> {
           padding: context.pagePadding(16, 8, 16, 108),
           children: [
             Entrance(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SectionLabel(
-                      todos.isBound
-                          ? 'Markdown 待办 · ${todos.fileName}'
-                          : 'Markdown 待办',
+              child: _NotesTabSwitcher(
+                active: _activeTab,
+                todoCount: todos.items.where((i) => !i.done).length,
+                itemCount: itemsCtrl.activeItems().length,
+                onChanged: (tab) => setState(() => _activeTab = tab),
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_activeTab == _NotesTab.todos) ...[
+              Entrance(
+                index: 1,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SectionLabel(
+                        todos.isBound
+                            ? 'Markdown 待办 · ${todos.fileName}'
+                            : 'Markdown 待办',
+                      ),
                     ),
-                  ),
-                  if (todos.isBound)
-                    TextButton(
-                      onPressed: todos.unbind,
-                      child: const Text('解绑'),
+                    if (todos.isBound)
+                      TextButton(
+                        onPressed: todos.unbind,
+                        child: const Text('解绑'),
+                      ),
+                  ],
+                ),
+              ),
+              Entrance(
+                index: 2,
+                child: _MarkdownTodosSection(
+                  controller: todos,
+                  quickCtrl: _quickCtrl,
+                  onSubmitQuick: () => _submitQuick(todos),
+                ),
+              ),
+            ] else ...[
+              Entrance(
+                index: 1,
+                child: Row(
+                  children: [
+                    const Expanded(child: SectionLabel('物品临期与周期提醒')),
+                    TextButton.icon(
+                      onPressed: () => showItemSheet(
+                        context,
+                        initialCategory: _itemFilter ?? ItemCategory.medicine,
+                      ),
+                      icon: const Icon(LucideIcons.plus, size: 16),
+                      label: const Text('添加物品'),
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Entrance(
-              index: 1,
-              child: _MarkdownTodosSection(
-                controller: todos,
-                quickCtrl: _quickCtrl,
-                onSubmitQuick: () => _submitQuick(todos),
+              Entrance(
+                index: 2,
+                child: _ItemFilterChips(
+                  selected: _itemFilter,
+                  onSelected: (cat) => setState(() => _itemFilter = cat),
+                ),
               ),
-            ),
-            const SizedBox(height: 22),
-            Entrance(
-              index: 2,
-              child: Row(
-                children: [
-                  const Expanded(child: SectionLabel('物品临期与过保')),
-                  TextButton.icon(
-                    onPressed: () => showItemSheet(context),
-                    icon: const Icon(LucideIcons.plus, size: 16),
-                    label: const Text('添加物品'),
+              if (_itemFilter == ItemCategory.subscription) ...[
+                const SizedBox(height: 10),
+                Entrance(
+                  index: 2,
+                  child: _SubscriptionSummaryBanner(
+                    summary: itemsCtrl.subscriptionCostSummary(),
                   ),
-                ],
-              ),
-            ),
-            Entrance(
-              index: 3,
-              child: _ItemFilterChips(
-                selected: _itemFilter,
-                onSelected: (cat) => setState(() => _itemFilter = cat),
-              ),
-            ),
-            if (_itemFilter == ItemCategory.subscription) ...[
+                ),
+              ],
               const SizedBox(height: 10),
               Entrance(
                 index: 3,
-                child: _SubscriptionSummaryBanner(
-                  summary: itemsCtrl.subscriptionCostSummary(),
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Entrance(
-              index: 4,
-              child: activeItems.isEmpty
-                  ? Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            Icon(
-                              LucideIcons.packageCheck,
-                              size: 30,
-                              color: context.tokens.muted,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '暂无在管物品，可记录药品、电子保修、耗材换新、订阅服务与证件到期',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
+                child: activeItems.isEmpty
+                    ? Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            children: [
+                              Icon(
+                                LucideIcons.packageCheck,
+                                size: 30,
                                 color: context.tokens.muted,
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '暂无在管物品，可记录药食、电子保修、耗材换新、订阅服务与证件到期',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: context.tokens.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Card(
+                        margin: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < activeItems.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: scheme.outlineVariant
+                                      .withValues(alpha: 0.35),
+                                ),
+                              _TrackedItemTile(
+                                item: activeItems[i],
+                                onTap: () => showItemSheet(
+                                  context,
+                                  editing: activeItems[i],
+                                ),
+                                onRenew: activeItems[i].canRenew
+                                    ? () async {
+                                        final next = await itemsCtrl
+                                            .renewItem(activeItems[i].id);
+                                        if (next != null && context.mounted) {
+                                          final verb = next.category ==
+                                                  ItemCategory.consumable
+                                              ? '已记录更换'
+                                              : '已记录续费';
+                                          AppSnackbar.success(
+                                            context,
+                                            '$verb「${next.name}」，下次到期 ${DateFormat('yyyy-MM-dd').format(next.expiryDate)}',
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                onArchive: () async {
+                                  await itemsCtrl.archiveItem(activeItems[i].id);
+                                  if (context.mounted) {
+                                    AppSnackbar.info(
+                                      context,
+                                      '已归档「${activeItems[i].name}」并取消提醒',
+                                    );
+                                  }
+                                },
+                                onDelete: () =>
+                                    _confirmDeleteItem(itemsCtrl, activeItems[i]),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                    )
-                  : Card(
-                      margin: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < activeItems.length; i++) ...[
-                            if (i > 0)
-                              Divider(
-                                height: 1,
-                                indent: 16,
-                                endIndent: 16,
-                                color: scheme.outlineVariant
-                                    .withValues(alpha: 0.35),
-                              ),
-                            _TrackedItemTile(
-                              item: activeItems[i],
-                              onTap: () => showItemSheet(
-                                context,
-                                editing: activeItems[i],
-                              ),
-                              onRenew: activeItems[i].canRenew
-                                  ? () async {
-                                      final next = await itemsCtrl
-                                          .renewItem(activeItems[i].id);
-                                      if (next != null && context.mounted) {
-                                        final verb = next.category ==
-                                                ItemCategory.consumable
-                                            ? '已记录更换'
-                                            : '已记录续费';
-                                        AppSnackbar.success(
-                                          context,
-                                          '$verb「${next.name}」，下次到期 ${DateFormat('yyyy-MM-dd').format(next.expiryDate)}',
-                                        );
-                                      }
-                                    }
-                                  : null,
-                              onArchive: () async {
-                                await itemsCtrl.archiveItem(activeItems[i].id);
-                                if (context.mounted) {
-                                  AppSnackbar.info(
-                                    context,
-                                    '已归档「${activeItems[i].name}」并取消提醒',
-                                  );
-                                }
-                              },
-                              onDelete: () =>
-                                  _confirmDeleteItem(itemsCtrl, activeItems[i]),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-            ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NotesTabSwitcher extends StatelessWidget {
+  const _NotesTabSwitcher({
+    required this.active,
+    required this.todoCount,
+    required this.itemCount,
+    required this.onChanged,
+  });
+
+  final _NotesTab active;
+  final int todoCount;
+  final int itemCount;
+  final ValueChanged<_NotesTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+
+    Widget buildTab(_NotesTab tab, IconData icon, String label, int count) {
+      final selected = active == tab;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => onChanged(tab),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? scheme.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: selected ? scheme.onPrimary : muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  count > 0 ? '$label ($count)' : label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? scheme.onPrimary : muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          buildTab(_NotesTab.todos, LucideIcons.listTodo, '待办', todoCount),
+          const SizedBox(width: 4),
+          buildTab(_NotesTab.items, LucideIcons.package, '物品', itemCount),
+        ],
       ),
     );
   }
@@ -546,10 +630,10 @@ class _MarkdownTodosSection extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: quickCtrl,
-                    decoration: InputDecoration(
+                    decoration: const InputDecoration(
                       isDense: true,
-                      hintText: '添加待办到 ${controller.fileName}…',
-                      contentPadding: const EdgeInsets.symmetric(
+                      labelText: '添加待办',
+                      contentPadding: EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 11,
                       ),

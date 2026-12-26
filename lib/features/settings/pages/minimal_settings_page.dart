@@ -12,7 +12,6 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:streak/core/widgets/number_keypad_dialog.dart';
 import 'package:streak/core/widgets/section_label.dart';
-import 'package:streak/features/personal_info/pages/personal_info_page.dart';
 import 'package:streak/features/settings/data_folder_actions.dart';
 import 'package:streak/features/settings/font_actions.dart';
 import 'package:streak/features/settings/pages/about_page.dart';
@@ -47,12 +46,6 @@ class MinimalSettingsPage extends StatelessWidget {
           const SizedBox(height: 28),
           SoftCard(
             children: [
-              SoftRow(
-                icon: LucideIcons.idCard,
-                title: '个人常用信息',
-                subtitle: '快递地址、自定义尺码档案与常用速查卡',
-                onTap: () => AppNavigator.push(const PersonalInfoPage()),
-              ),
               SoftRow(
                 icon: LucideIcons.smartphone,
                 title: context.l10n.app_style,

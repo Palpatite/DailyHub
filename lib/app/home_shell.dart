@@ -31,6 +31,7 @@ import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/widgets/today_intro.dart';
+import 'package:streak/features/personal_info/pages/personal_info_page.dart';
 import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
@@ -62,7 +63,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-enum _Tab { today, todos, stats, settings }
+enum _Tab { today, todos, archive, stats, settings }
 
 final _paneTab = ValueNotifier(_Tab.today);
 
@@ -381,6 +382,7 @@ class _HomeShellState extends State<HomeShell>
     final tabs = [
       _Tab.today,
       _Tab.todos,
+      _Tab.archive,
       _Tab.stats,
       _Tab.settings,
     ];
@@ -500,6 +502,7 @@ Widget _framed(BuildContext context, _Tab tab) =>
 Widget _pageOf(_Tab tab) => switch (tab) {
       _Tab.today => const HomePage(),
       _Tab.todos => const TodosPage(),
+      _Tab.archive => const PersonalInfoPage(),
       _Tab.stats => const StatisticsPage(),
       _Tab.settings => const SettingsPage(),
     };
@@ -507,6 +510,7 @@ Widget _pageOf(_Tab tab) => switch (tab) {
 IconData _iconOf(_Tab tab) => switch (tab) {
       _Tab.today => LucideIcons.house,
       _Tab.todos => LucideIcons.listChecks,
+      _Tab.archive => LucideIcons.idCard,
       _Tab.stats => LucideIcons.chartColumn,
       _Tab.settings => LucideIcons.settings,
     };
@@ -514,6 +518,7 @@ IconData _iconOf(_Tab tab) => switch (tab) {
 String _labelOf(BuildContext context, _Tab tab) => switch (tab) {
       _Tab.today => context.l10n.today,
       _Tab.todos => '随记',
+      _Tab.archive => '档案',
       _Tab.stats => context.l10n.stats,
       _Tab.settings => context.l10n.settings,
     };

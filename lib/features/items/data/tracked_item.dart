@@ -6,7 +6,7 @@ enum ItemCategory {
   document;
 
   String get label => switch (this) {
-        ItemCategory.medicine => '药品',
+        ItemCategory.medicine => '药食',
         ItemCategory.electronics => '电子产品',
         ItemCategory.consumable => '耗材换新',
         ItemCategory.subscription => '订阅服务',
@@ -14,7 +14,7 @@ enum ItemCategory {
       };
 
   String get shortLabel => switch (this) {
-        ItemCategory.medicine => '药品',
+        ItemCategory.medicine => '药食',
         ItemCategory.electronics => '电子',
         ItemCategory.consumable => '耗材',
         ItemCategory.subscription => '订阅',

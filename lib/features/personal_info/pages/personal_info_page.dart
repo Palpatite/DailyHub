@@ -22,6 +22,33 @@ class PersonalInfoPage extends StatefulWidget {
 class _PersonalInfoPageState extends State<PersonalInfoPage> {
   PersonalInfoGroup? _filter;
   final Set<String> _revealedIds = {};
+  final TextEditingController _searchCtrl = TextEditingController();
+  bool _searching = false;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(PersonalInfoEntry e, String q) {
+    if (q.isEmpty) return true;
+    final lower = q.toLowerCase();
+    if (e.title.toLowerCase().contains(lower)) return true;
+    if (e.subTag.toLowerCase().contains(lower)) return true;
+    if (e.recipient.toLowerCase().contains(lower)) return true;
+    if (e.phone.toLowerCase().contains(lower)) return true;
+    if (e.detail.toLowerCase().contains(lower)) return true;
+    if (e.note.toLowerCase().contains(lower)) return true;
+    for (final s in e.specs) {
+      if (s.label.toLowerCase().contains(lower) ||
+          s.value.toLowerCase().contains(lower)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   Future<void> _copy(PersonalInfoEntry entry) async {
     final text = entry.copyText;
@@ -51,16 +78,32 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<PersonalInfoController>();
-    final items = _filter == null ? ctrl.entries : ctrl.entriesByGroup(_filter!);
+    final baseItems =
+        _filter == null ? ctrl.entries : ctrl.entriesByGroup(_filter!);
+    final items = baseItems
+        .where((e) => _matchesQuery(e, _query))
+        .toList(growable: false);
     final scheme = context.colors;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('个人常用信息'),
+        title: const Text('档案'),
         actions: [
           GlassIconButton(
+            icon: _searching ? LucideIcons.x : LucideIcons.search,
+            tooltip: _searching ? '关闭搜索' : '搜索档案',
+            onTap: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) {
+                _searchCtrl.clear();
+                _query = '';
+              }
+            }),
+          ),
+          const SizedBox(width: 8),
+          GlassIconButton(
             icon: LucideIcons.plus,
-            tooltip: '新增常用信息',
+            tooltip: '新增档案',
             onTap: () => showPersonalInfoSheet(
               context,
               initialGroup: _filter ?? PersonalInfoGroup.address,
@@ -70,8 +113,24 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
         ],
       ),
       body: ListView(
-        padding: context.pagePadding(16, 8, 16, 32),
+        padding: context.pagePadding(16, 8, 16, 108),
         children: [
+          if (_searching) ...[
+            TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: '搜索档案',
+                prefixIcon: const Icon(LucideIcons.search, size: 17),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            const SizedBox(height: 12),
+          ],
           Entrance(
             child: SizedBox(
               height: 36,

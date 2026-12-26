@@ -254,11 +254,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                   PersonalInfoGroup.size => '服饰 / 品牌名称',
                   PersonalInfoGroup.custom => '信息标题',
                 },
-                hintText: switch (_group) {
-                  PersonalInfoGroup.address => '例如 家里、公司、学校菜鸟驿站',
-                  PersonalInfoGroup.size => '例如 优衣库 T恤、Nike 跑鞋、秋冬牛仔裤',
-                  PersonalInfoGroup.custom => '例如 公司开票抬头、车牌号、宽带账号',
-                },
                 errorText: _titleError,
                 isDense: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -306,7 +301,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                 maxLines: 3,
                 decoration: InputDecoration(
                   labelText: '详细地址',
-                  hintText: '省 / 市 / 区 / 街道门牌号',
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -365,7 +359,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                         controller: _specRows[i].labelCtrl,
                         decoration: InputDecoration(
                           labelText: '规格名',
-                          hintText: '如 腰围',
                           isDense: true,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -379,7 +372,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                         controller: _specRows[i].valueCtrl,
                         decoration: InputDecoration(
                           labelText: '数值',
-                          hintText: '如 78cm / 42.5 / L',
                           isDense: true,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -404,7 +396,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
                 maxLines: 3,
                 decoration: InputDecoration(
                   labelText: '主要内容（支持一键复制）',
-                  hintText: '直接输入税号、车牌号、证件号或任意备忘文本…',
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -468,9 +459,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               controller: _noteCtrl,
               decoration: InputDecoration(
                 labelText: '备注（可选）',
-                hintText: _group == PersonalInfoGroup.size
-                    ? '例如 偏大一码、修身版型、适合秋冬'
-                    : '补充说明…',
                 isDense: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
@@ -54,7 +55,7 @@ class _WeightSheetState extends State<_WeightSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: _recordedAt,
       firstDate: DateTime(2015),
@@ -124,7 +125,6 @@ class _WeightSheetState extends State<_WeightSheet> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: '体重 (kg)',
-                hintText: '例如 65.4',
                 prefixIcon: const Icon(LucideIcons.scale, size: 18),
                 suffixText: 'kg',
                 errorText: _error,
@@ -176,7 +176,6 @@ class _WeightSheetState extends State<_WeightSheet> {
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: '备注（可选）',
-                hintText: '例如 晨起空腹、运动后…',
                 prefixIcon: Icon(LucideIcons.pencil, size: 18),
               ),
             ),

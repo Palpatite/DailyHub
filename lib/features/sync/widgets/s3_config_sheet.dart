@@ -469,7 +469,6 @@ class _Field extends StatelessWidget {
       style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
-        hintText: hint,
         suffixIcon: suffix,
         isDense: true,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

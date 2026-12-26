@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
@@ -40,6 +41,7 @@ class _ItemSheet extends StatefulWidget {
 
 class _ItemSheetState extends State<_ItemSheet> {
   static const _cyclePresets = [30, 60, 90, 180, 365];
+  static const _paoPresets = [30, 60, 90, 180];
   static const _intervalPresets = [(1, '每月'), (3, '每季(3月)'), (6, '半年(6月)')];
 
   late ItemCategory _category;
@@ -49,6 +51,8 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final TextEditingController _paoCtrl;
   late final TextEditingController _channelCtrl;
   late final TextEditingController _cycleCtrl;
+  late final TextEditingController _intervalCtrl;
+  late final TextEditingController _remindCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _rateCtrl;
 
@@ -80,6 +84,10 @@ class _ItemSheetState extends State<_ItemSheet> {
     _cycleCtrl = TextEditingController(
       text: '${e?.cycleDays ?? 90}',
     );
+    _billingIntervalMonths = e?.billingIntervalMonths ?? 1;
+    _intervalCtrl = TextEditingController(text: '$_billingIntervalMonths');
+    _remindDays = e?.remindDaysBefore ?? _category.defaultRemindDays;
+    _remindCtrl = TextEditingController(text: '$_remindDays');
     _priceCtrl = TextEditingController(
       text: e?.price != null ? _fmtNum(e!.price!) : '',
     );
@@ -90,14 +98,12 @@ class _ItemSheetState extends State<_ItemSheet> {
       ),
     );
     _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
-    _billingIntervalMonths = e?.billingIntervalMonths ?? 1;
     _autoRenew = e?.autoRenew ?? false;
     _openedDate = e?.openedDate;
     _purchaseDate = e?.purchaseDate;
     _lastRenewedDate = e?.lastRenewedDate ??
         (_category == ItemCategory.consumable ? today : null);
     _expiryDate = e?.expiryDate ?? _defaultExpiryFor(_category, today);
-    _remindDays = e?.remindDaysBefore ?? _category.defaultRemindDays;
   }
 
   static String _fmtNum(double v) =>
@@ -111,10 +117,11 @@ class _ItemSheetState extends State<_ItemSheet> {
 
   static DateTime _defaultExpiryFor(ItemCategory cat, DateTime today) =>
       switch (cat) {
-        ItemCategory.consumable => today.add(const Duration(days: 90)),
+        ItemCategory.consumable =>
+          DateTime(today.year, today.month, today.day + 90),
         ItemCategory.subscription => TrackedItem.addMonthsClamped(today, 1),
-        ItemCategory.document => DateTime(today.year + 5, today.month, today.day),
-        _ => DateTime(today.year + 1, today.month, today.day),
+        ItemCategory.document => TrackedItem.addMonthsClamped(today, 60),
+        _ => TrackedItem.addMonthsClamped(today, 12),
       };
 
   List<int> get _leadPresets => switch (_category) {
@@ -132,6 +139,8 @@ class _ItemSheetState extends State<_ItemSheet> {
     _paoCtrl.dispose();
     _channelCtrl.dispose();
     _cycleCtrl.dispose();
+    _intervalCtrl.dispose();
+    _remindCtrl.dispose();
     _priceCtrl.dispose();
     _rateCtrl.dispose();
     super.dispose();
@@ -145,6 +154,7 @@ class _ItemSheetState extends State<_ItemSheet> {
       _category = next;
       if (widget.editing == null) {
         _remindDays = next.defaultRemindDays;
+        _remindCtrl.text = '$_remindDays';
         _expiryDate = _defaultExpiryFor(next, today);
         if (next == ItemCategory.consumable && _lastRenewedDate == null) {
           _lastRenewedDate = today;
@@ -153,18 +163,19 @@ class _ItemSheetState extends State<_ItemSheet> {
     });
   }
 
-  Future<DateTime?> _pickDate(DateTime initial) => showDatePicker(
+  Future<DateTime?> _pickDate(DateTime initial) => showAppDatePicker(
         context: context,
         initialDate: initial,
-        firstDate: DateTime(2010),
-        lastDate: DateTime(2060),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2080),
       );
 
   void _applyWarrantyYears(int years) {
     final base = _purchaseDate ?? DateTime.now();
+    final clean = DateTime(base.year, base.month, base.day);
     setState(() {
-      _purchaseDate = DateTime(base.year, base.month, base.day);
-      _expiryDate = DateTime(base.year + years, base.month, base.day);
+      _purchaseDate = clean;
+      _expiryDate = TrackedItem.addMonthsClamped(clean, years * 12);
     });
   }
 
@@ -174,7 +185,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     setState(() {
       _cycleCtrl.text = '$days';
       _lastRenewedDate = cleanBase;
-      _expiryDate = cleanBase.add(Duration(days: days));
+      _expiryDate = DateTime(cleanBase.year, cleanBase.month, cleanBase.day + days);
     });
   }
 
@@ -205,9 +216,11 @@ class _ItemSheetState extends State<_ItemSheet> {
         _openedDate != null &&
         pao != null &&
         pao > 0) {
-      final paoExp =
-          DateTime(_openedDate!.year, _openedDate!.month, _openedDate!.day)
-              .add(Duration(days: pao));
+      final paoExp = DateTime(
+        _openedDate!.year,
+        _openedDate!.month,
+        _openedDate!.day + pao,
+      );
       final base =
           DateTime(_expiryDate.year, _expiryDate.month, _expiryDate.day);
       return paoExp.isBefore(base) ? paoExp : base;
@@ -222,6 +235,15 @@ class _ItemSheetState extends State<_ItemSheet> {
     }
     final pao = int.tryParse(_paoCtrl.text.trim());
     final cycle = int.tryParse(_cycleCtrl.text.trim());
+    final parsedRemind = int.tryParse(_remindCtrl.text.trim());
+    final remindDays =
+        (parsedRemind != null && parsedRemind >= 0 ? parsedRemind : _remindDays)
+            .clamp(0, 3650);
+    final parsedInterval = int.tryParse(_intervalCtrl.text.trim());
+    final intervalMonths = (parsedInterval != null && parsedInterval > 0
+            ? parsedInterval
+            : _billingIntervalMonths)
+        .clamp(1, 120);
     final rawPrice = double.tryParse(_priceCtrl.text.trim());
     final price =
         rawPrice != null && rawPrice.isFinite && rawPrice > 0 ? rawPrice : null;
@@ -244,7 +266,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         category: _category,
         name: _nameCtrl.text,
         expiryDate: _expiryDate,
-        remindDaysBefore: _remindDays,
+        remindDaysBefore: remindDays,
         note: _noteCtrl.text,
         storageLocation: keepLocation ? _locationCtrl.text : '',
         openedDate: _category == ItemCategory.medicine ? _openedDate : null,
@@ -263,9 +285,8 @@ class _ItemSheetState extends State<_ItemSheet> {
         billingMode: _category == ItemCategory.subscription
             ? _billingMode
             : SubscriptionBillingMode.monthly,
-        billingIntervalMonths: _category == ItemCategory.subscription
-            ? _billingIntervalMonths
-            : 1,
+        billingIntervalMonths:
+            _category == ItemCategory.subscription ? intervalMonths : 1,
         autoRenew:
             _category == ItemCategory.subscription ? _autoRenew : false,
         price: keepPrice && price != null && price > 0 ? price : null,
@@ -278,7 +299,7 @@ class _ItemSheetState extends State<_ItemSheet> {
           category: _category,
           name: _nameCtrl.text.trim(),
           expiryDate: _expiryDate,
-          remindDaysBefore: _remindDays,
+          remindDaysBefore: remindDays,
           note: _noteCtrl.text.trim(),
           storageLocation: keepLocation ? _locationCtrl.text.trim() : '',
           openedDate: _category == ItemCategory.medicine ? _openedDate : null,
@@ -311,9 +332,8 @@ class _ItemSheetState extends State<_ItemSheet> {
           billingMode: _category == ItemCategory.subscription
               ? _billingMode
               : SubscriptionBillingMode.monthly,
-          billingIntervalMonths: _category == ItemCategory.subscription
-              ? _billingIntervalMonths
-              : 1,
+          billingIntervalMonths:
+              _category == ItemCategory.subscription ? intervalMonths : 1,
           autoRenew:
               _category == ItemCategory.subscription ? _autoRenew : false,
           price: keepPrice && price != null && price > 0 ? price : null,
@@ -330,14 +350,6 @@ class _ItemSheetState extends State<_ItemSheet> {
       editing == null ? '已添加${_category.label}并设置提醒' : '已更新${_category.label}',
     );
   }
-
-  String get _nameHint => switch (_category) {
-        ItemCategory.medicine => '例如 布洛芬缓释胶囊、滴眼液',
-        ItemCategory.electronics => '例如 MacBook Pro、AirPods Pro',
-        ItemCategory.consumable => '例如 电动牙刷头、净水器滤芯',
-        ItemCategory.subscription => '例如 iCloud+、ChatGPT Plus、京东 Plus',
-        ItemCategory.document => '例如 护照、身份证、驾驶证',
-      };
 
   String get _expiryLabel => switch (_category) {
         ItemCategory.medicine => '保质期 / 有效期至',
@@ -366,7 +378,7 @@ class _ItemSheetState extends State<_ItemSheet> {
           children: [
             SheetTitle(
               widget.editing == null ? '新建物品与周期提醒' : '编辑${_category.label}',
-              subtitle: '支持药品、电子保修、耗材换新、订阅费用与证件到期',
+              subtitle: '支持药食、电子保修、耗材换新、订阅费用与证件到期',
             ),
             const SizedBox(height: 14),
             Wrap(
@@ -388,7 +400,6 @@ class _ItemSheetState extends State<_ItemSheet> {
               autofocus: widget.editing == null,
               decoration: InputDecoration(
                 labelText: '名称',
-                hintText: _nameHint,
                 errorText: _nameError,
                 isDense: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -399,7 +410,6 @@ class _ItemSheetState extends State<_ItemSheet> {
             ),
             const SizedBox(height: 12),
 
-            // Category-specific sections
             if (_category == ItemCategory.consumable) ...[
               Text('更换周期（天）', style: sheetLabelStyle(context)),
               const SizedBox(height: 6),
@@ -433,10 +443,14 @@ class _ItemSheetState extends State<_ItemSheet> {
                       onChanged: (v) {
                         final days = int.tryParse(v.trim());
                         if (days != null && days > 0) {
+                          final clamped = days.clamp(1, 3650);
                           final base = _lastRenewedDate ?? DateTime.now();
                           setState(() {
-                            _expiryDate = DateTime(base.year, base.month, base.day)
-                                .add(Duration(days: days));
+                            _expiryDate = DateTime(
+                              base.year,
+                              base.month,
+                              base.day + clamped,
+                            );
                           });
                         }
                       },
@@ -446,7 +460,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                   Expanded(
                     child: TextField(
                       controller: _priceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
                         labelText: '参考单价（¥，可选）',
                         isDense: true,
@@ -466,7 +481,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                     ? '未设置'
                     : DateFormat('yyyy-MM-dd').format(_lastRenewedDate!),
                 onTap: () async {
-                  final picked = await _pickDate(_lastRenewedDate ?? DateTime.now());
+                  final picked =
+                      await _pickDate(_lastRenewedDate ?? DateTime.now());
                   if (picked != null && mounted) {
                     final days = (int.tryParse(_cycleCtrl.text.trim()) ?? 90)
                         .clamp(1, 3650);
@@ -503,7 +519,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                           if (widget.editing == null) {
                             _expiryDate = switch (mode) {
                               SubscriptionBillingMode.monthly =>
-                                TrackedItem.addMonthsClamped(today, _billingIntervalMonths),
+                                TrackedItem.addMonthsClamped(
+                                  today,
+                                  _billingIntervalMonths,
+                                ),
                               SubscriptionBillingMode.yearly =>
                                 TrackedItem.addMonthsClamped(today, 12),
                               SubscriptionBillingMode.oneTime =>
@@ -520,6 +539,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
+                  runSpacing: 6,
                   children: [
                     for (final (months, label) in _intervalPresets)
                       ChoiceChip(
@@ -527,6 +547,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                         selected: _billingIntervalMonths == months,
                         onSelected: (_) => setState(() {
                           _billingIntervalMonths = months;
+                          _intervalCtrl.text = '$months';
                           if (widget.editing == null) {
                             final now = DateTime.now();
                             _expiryDate = TrackedItem.addMonthsClamped(
@@ -539,6 +560,34 @@ class _ItemSheetState extends State<_ItemSheet> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _intervalCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: '自定义循环月数',
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onChanged: (v) {
+                    final m = int.tryParse(v.trim());
+                    if (m != null && m > 0) {
+                      final clamped = m.clamp(1, 120);
+                      setState(() {
+                        _billingIntervalMonths = clamped;
+                        if (widget.editing == null) {
+                          final now = DateTime.now();
+                          _expiryDate = TrackedItem.addMonthsClamped(
+                            DateTime(now.year, now.month, now.day),
+                            clamped,
+                          );
+                        }
+                      });
+                    }
+                  },
+                ),
               ],
               const SizedBox(height: 10),
               Text('币种与费用（统一折算人民币汇总）', style: sheetLabelStyle(context)),
@@ -549,7 +598,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                 children: [
                   for (final c in CurrencyPreset.all)
                     ChoiceChip(
-                      label: Text('${c.code} (${c.symbol})', style: const TextStyle(fontSize: 12)),
+                      label: Text('${c.code} (${c.symbol})',
+                          style: const TextStyle(fontSize: 12)),
                       selected: _currency == c.code,
                       onSelected: (_) => _selectCurrency(c.code),
                       visualDensity: VisualDensity.compact,
@@ -562,11 +612,11 @@ class _ItemSheetState extends State<_ItemSheet> {
                   Expanded(
                     child: TextField(
                       controller: _priceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: '金额 (${CurrencyPreset.of(_currency).symbol})',
-                        hintText: '例如 20',
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -579,7 +629,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                     Expanded(
                       child: TextField(
                         controller: _rateCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           labelText: '折算汇率 (→¥)',
@@ -611,7 +663,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                   dense: true,
                   title: const Text(
                     '已开启自动续费（高亮提醒防扣费）',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style:
+                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     '到期后由你手动点击「已续费」顺延下期',
@@ -632,7 +685,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                     ? '未设置'
                     : DateFormat('yyyy-MM-dd').format(_purchaseDate!),
                 onTap: () async {
-                  final picked = await _pickDate(_purchaseDate ?? DateTime.now());
+                  final picked =
+                      await _pickDate(_purchaseDate ?? DateTime.now());
                   if (picked != null && mounted) {
                     setState(() => _purchaseDate = picked);
                   }
@@ -655,9 +709,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                 controller: _channelCtrl,
                 decoration: InputDecoration(
                   labelText: '购买渠道（可选）',
-                  hintText: '例如 京东自营、Apple Store',
                   isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -668,57 +723,61 @@ class _ItemSheetState extends State<_ItemSheet> {
                 controller: _locationCtrl,
                 decoration: InputDecoration(
                   labelText: '存放位置（可选）',
-                  hintText: '例如 客厅药箱、冰箱冷藏',
                   isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
+              _DateTile(
+                icon: LucideIcons.packageOpen,
+                label: '开封日期',
+                value: _openedDate == null
+                    ? '未开封'
+                    : DateFormat('yyyy-MM-dd').format(_openedDate!),
+                onTap: () async {
+                  final picked = await _pickDate(_openedDate ?? DateTime.now());
+                  if (picked != null && mounted) {
+                    setState(() => _openedDate = picked);
+                  }
+                },
+                trailing: _openedDate != null
+                    ? IconButton(
+                        icon: Icon(LucideIcons.x, size: 15, color: muted),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => setState(() => _openedDate = null),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  Expanded(
-                    child: _DateTile(
-                      icon: LucideIcons.packageOpen,
-                      label: '开封日期',
-                      value: _openedDate == null
-                          ? '未开封'
-                          : DateFormat('yyyy-MM-dd').format(_openedDate!),
-                      onTap: () async {
-                        final picked = await _pickDate(_openedDate ?? DateTime.now());
-                        if (picked != null && mounted) {
-                          setState(() => _openedDate = picked);
-                        }
-                      },
-                      trailing: _openedDate != null
-                          ? IconButton(
-                              icon: Icon(LucideIcons.x, size: 15, color: muted),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () =>
-                                  setState(() => _openedDate = null),
-                            )
-                          : null,
+                  for (final d in _paoPresets)
+                    ChoiceChip(
+                      label: Text('开封 $d 天', style: const TextStyle(fontSize: 12)),
+                      selected: int.tryParse(_paoCtrl.text.trim()) == d,
+                      onSelected: (_) => setState(() => _paoCtrl.text = '$d'),
+                      visualDensity: VisualDensity.compact,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 120,
-                    child: TextField(
-                      controller: _paoCtrl,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        labelText: '开封可用(天)',
-                        hintText: '如 30',
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _paoCtrl,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: '自定义开封可用天数（可选）',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
             ],
@@ -728,9 +787,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                 controller: _locationCtrl,
                 decoration: InputDecoration(
                   labelText: '存放位置（可选）',
-                  hintText: '例如 书房抽屉文件袋、随身钱包',
                   isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -765,10 +825,31 @@ class _ItemSheetState extends State<_ItemSheet> {
                   ChoiceChip(
                     label: Text('提前 $d 天', style: const TextStyle(fontSize: 12)),
                     selected: _remindDays == d,
-                    onSelected: (_) => setState(() => _remindDays = d),
+                    onSelected: (_) => setState(() {
+                      _remindDays = d;
+                      _remindCtrl.text = '$d';
+                    }),
                     visualDensity: VisualDensity.compact,
                   ),
               ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _remindCtrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: '自定义提前提醒天数',
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onChanged: (v) {
+                final parsed = int.tryParse(v.trim());
+                if (parsed != null && parsed >= 0) {
+                  setState(() => _remindDays = parsed.clamp(0, 3650));
+                }
+              },
             ),
             const SizedBox(height: 10),
             TextField(
@@ -776,11 +857,10 @@ class _ItemSheetState extends State<_ItemSheet> {
               maxLines: 2,
               decoration: InputDecoration(
                 labelText: '备注 / 型号（可选）',
-                hintText: _category == ItemCategory.consumable
-                    ? '例如 适配型号、购买链接关键词'
-                    : '补充说明…',
                 isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
             const SizedBox(height: 16),

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
@@ -72,7 +73,7 @@ class _MealSheetState extends State<_MealSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: _eatenAt,
       firstDate: DateTime(2015),
@@ -198,7 +199,6 @@ class _MealSheetState extends State<_MealSheet> {
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: '吃了什么',
-                hintText: '例如 杂粮饭 + 清炒西兰花 + 煎鸡胸',
                 prefixIcon: const Icon(LucideIcons.utensils, size: 18),
                 errorText: _error,
               ),
@@ -212,7 +212,6 @@ class _MealSheetState extends State<_MealSheet> {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: '热量（可选）',
-                hintText: '例如 520',
                 prefixIcon: Icon(LucideIcons.flame, size: 18),
                 suffixText: 'kcal',
               ),

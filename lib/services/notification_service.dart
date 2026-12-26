@@ -1196,7 +1196,7 @@ class NotificationService {
       final dateStr =
           '${eff.year}-${eff.month.toString().padLeft(2, '0')}-${eff.day.toString().padLeft(2, '0')}';
       final title = switch (item.category) {
-        ItemCategory.medicine => '药品临期提醒：${item.name}',
+        ItemCategory.medicine => '药食临期提醒：${item.name}',
         ItemCategory.electronics => '过保提醒：${item.name}',
         ItemCategory.consumable => '耗材换新提醒：${item.name}',
         ItemCategory.subscription =>
