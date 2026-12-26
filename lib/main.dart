@@ -5,11 +5,12 @@ import 'package:daily_hub/features/body/state/meals_controller.dart';
 import 'package:daily_hub/features/body/state/weight_controller.dart';
 import 'package:daily_hub/features/items/state/items_controller.dart';
 import 'package:daily_hub/features/settings/state/settings_controller.dart';
+import 'package:daily_hub/services/external_file_service.dart';
 import 'package:daily_hub/services/notification_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await LocalStore.init();
 
@@ -26,6 +27,9 @@ Future<void> main() async {
     await notifications.syncAll(itemsController.allItems);
   } catch (_) {}
 
+  final externalFiles = ExternalFileService();
+  final initialDoc = await externalFiles.init(args: args);
+
   runApp(
     MultiProvider(
       providers: [
@@ -35,7 +39,10 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => HabitsController()),
         ChangeNotifierProvider.value(value: itemsController),
       ],
-      child: const DailyHubApp(),
+      child: DailyHubApp(
+        initialDocument: initialDoc,
+        externalDocuments: externalFiles.onDocumentOpened,
+      ),
     ),
   );
 }
