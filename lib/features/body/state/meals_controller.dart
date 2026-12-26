@@ -19,6 +19,7 @@ class MealsController extends ChangeNotifier {
 
   static const _uuid = Uuid();
   static const dailyCalorieGoalKey = 'dailyCalorieGoal';
+  static const dailyCalorieGoalUpdatedAtKey = 'dailyCalorieGoalUpdatedAt';
 
   final bool _persist;
   List<MealEntry> _entries = [];
@@ -34,6 +35,11 @@ class MealsController extends ChangeNotifier {
     _dailyCalorieGoal = clamped;
     if (_persist) {
       await LocalStore.writeSetting(dailyCalorieGoalKey, clamped);
+      await LocalStore.writeSetting(
+        dailyCalorieGoalUpdatedAtKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      LocalStore.notifyExternalChange();
       unawaited(DailyWidgetService.syncFromStore());
     }
     notifyListeners();

@@ -156,7 +156,9 @@ class _HomeShellState extends State<HomeShell>
       if (mounted) unawaited(SettingsActions.reloadAll(context));
     };
     LocalStore.addChangeListener(_onLocalChanged);
-    sync.syncOnStartIfEnabled();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) sync.syncOnStartIfEnabled();
+    });
   }
 
   void _onLocalChanged() {

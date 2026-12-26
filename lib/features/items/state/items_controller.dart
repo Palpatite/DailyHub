@@ -5,6 +5,7 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/notification_service.dart';
+import 'package:streak/services/todos_widget_service.dart';
 import 'package:uuid/uuid.dart';
 
 typedef ItemScheduleCallback = Future<void> Function(TrackedItem item);
@@ -94,6 +95,7 @@ class ItemsController extends ChangeNotifier {
     if (_persist) {
       await LocalStore.writeItem(item);
       unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
     }
     await _safeSchedule(item);
     notifyListeners();
@@ -108,6 +110,7 @@ class ItemsController extends ChangeNotifier {
     if (_persist) {
       await LocalStore.writeItem(stamped);
       unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
     }
     if (stamped.isActive) {
       await _safeSchedule(stamped);
@@ -128,6 +131,7 @@ class ItemsController extends ChangeNotifier {
     if (_persist) {
       await LocalStore.writeItem(updated);
       unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
     }
     await _safeCancel(id);
     notifyListeners();
@@ -142,6 +146,7 @@ class ItemsController extends ChangeNotifier {
     if (_persist) {
       await LocalStore.writeItem(tombstone);
       unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
     }
     await _safeCancel(id);
     notifyListeners();

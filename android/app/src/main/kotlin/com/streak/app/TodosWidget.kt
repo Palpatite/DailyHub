@@ -237,7 +237,8 @@ class TodosWidget : GlanceAppWidget() {
                     items(todos.size) { i -> Box(edge) { TodoRow(context, card, density, todos[i], width - 24f, compact) } }
                 }
             } else {
-                val tall = height + WidgetScroll.extra(context, appWidgetId, LocalSize.current.height.value)
+                val bannerReserve = if (urgentBanner.isNotEmpty()) 36f else 0f
+                val tall = height + WidgetScroll.extra(context, appWidgetId, LocalSize.current.height.value) - bannerReserve
                 fun page(from: Int, space: Float): List<JSONObject> {
                     var room = space
                     return todos.drop(from).takeWhile { todo ->

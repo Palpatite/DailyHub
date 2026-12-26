@@ -7,6 +7,9 @@ import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 class WidgetActionReceiver : BroadcastReceiver() {
 
@@ -76,23 +79,35 @@ class WidgetActionReceiver : BroadcastReceiver() {
             val target = TodosPayload.findById(context, todoId)
             val lineIndex = target?.optInt("lineIndex", -1) ?: -1
             val title = target?.optString("title").orEmpty()
+            val prevDone = target?.optBoolean("done", false)
             val optimisticOk = TodosPayload.toggleDone(context, todoId)
             val pending = goAsync()
             val app = context.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    if (optimisticOk) GlanceWidgets.updateAll(app)
-                    val wrote = TodosPayload.toggleMarkdownSaf(app, mdUri, lineIndex, title)
-                    if (!wrote && optimisticOk) {
-                        // Revert optimistic toggle if SAF writeback failed (e.g. permission revoked)
-                        TodosPayload.toggleDone(app, todoId)
-                        GlanceWidgets.updateAll(app)
+                    withTimeoutOrNull(8_000L) {
+                        if (optimisticOk) GlanceWidgets.updateTodos(app)
+                        val wrote = markdownMutex.withLock {
+                            TodosPayload.toggleMarkdownSaf(app, mdUri, lineIndex, title, prevDone)
+                        }
+                        if (!wrote && optimisticOk) {
+                            TodosPayload.toggleDone(app, todoId)
+                            GlanceWidgets.updateTodos(app)
+                        }
+                    } ?: run {
+                        if (optimisticOk) {
+                            TodosPayload.toggleDone(app, todoId)
+                            try {
+                                GlanceWidgets.updateTodos(app)
+                            } catch (_: Exception) {
+                            }
+                        }
                     }
                 } catch (_: Exception) {
                     if (optimisticOk) {
                         TodosPayload.toggleDone(app, todoId)
                         try {
-                            GlanceWidgets.updateAll(app)
+                            GlanceWidgets.updateTodos(app)
                         } catch (_: Exception) {
                         }
                     }
@@ -143,6 +158,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private val markdownMutex = Mutex()
         const val ACTION_TOGGLE = "com.streak.app.TOGGLE_HABIT"
         const val ACTION_TOGGLE_TODO = "com.streak.app.TOGGLE_TODO"
         const val EXTRA_TODO_ID = "todoId"

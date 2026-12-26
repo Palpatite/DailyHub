@@ -346,6 +346,8 @@ Future<void> widgetActionEntrypoint() async {
     }
     await HomeWidgetService.sync(habits, renderIcons: false);
     await TodosWidgetService.sync(todos);
+    await TodosWidgetService.refreshUrgentSummary();
+    await DailyWidgetService.syncFromStore();
     await NotificationService().rescheduleTodos(todos);
     await BackupService.runAutoIfDue();
   } catch (e) {

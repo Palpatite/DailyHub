@@ -15,9 +15,12 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/room/widgets/room_entry.dart';
+import 'package:streak/features/settings/pages/minimal_settings_page.dart';
 import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
+import 'package:streak/features/statistics/pages/minimal_statistics_page.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
+import 'package:streak/features/sync/state/sync_controller.dart';
 import 'package:streak/l10n/app_localizations.dart';
 
 void main() {
@@ -44,11 +47,13 @@ void main() {
     }
   });
 
-  test('Express style falls back to Classic and DeskIsland is disabled', () async {
+  test('Express style falls back to Classic, Notes & DeskIsland are forced off', () async {
     await LocalStore.writeSetting('appStyle', 2);
+    await LocalStore.writeSetting('notesEnabled', true);
     final settings = SettingsController();
     expect(settings.appStyle, 0);
     expect(settings.isExpressStyle, isFalse);
+    expect(settings.notesEnabled, isFalse);
     expect(DeskIslandHost.supported, isFalse);
   });
 
@@ -103,5 +108,51 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Support'), findsNothing);
+  });
+
+  testWidgets('MinimalSettingsPage omits Support card', (tester) async {
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SettingsController()),
+        ChangeNotifierProvider(create: (_) => SyncController(persist: false)),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(const Color(0xFF7C3AED), 0),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const MinimalSettingsPage(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Support'), findsNothing);
+    expect(find.text('DAILYHUB'), findsOneWidget);
+  });
+
+  testWidgets('MinimalStatisticsPage omits RoomEntry', (tester) async {
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SettingsController()),
+        ChangeNotifierProvider(create: (_) => HabitsController()),
+        ChangeNotifierProvider(create: (_) => FocusController()),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(const Color(0xFF7C3AED), 0),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const MinimalStatisticsPage(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomEntry), findsNothing);
   });
 }

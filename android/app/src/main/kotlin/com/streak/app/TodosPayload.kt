@@ -11,7 +11,7 @@ object TodosPayload {
 
     private const val PREFS = "HomeWidgetPreferences"
     private const val KEY = "todos_data"
-    private val CHECKLIST_REGEX = Regex("^(\\s*[-*+]\\s+\\[)([ xX])(\\]\\s+)(.*)$")
+    private val CHECKLIST_REGEX = Regex("^(\\s*[-*+]\\s+\\[)([ xX])(\\])(?:\\s+(.*))?$")
     private val FENCE_REGEX = Regex("^\\s*(`{3,}|~{3,})")
 
     fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
@@ -92,6 +92,7 @@ object TodosPayload {
         uriStr: String,
         lineIndex: Int,
         expectedTitle: String,
+        expectedDone: Boolean? = null,
     ): Boolean {
         if (uriStr.isEmpty()) return false
         return try {
@@ -101,7 +102,7 @@ object TodosPayload {
                 it.readBytes().toString(StandardCharsets.UTF_8)
             } ?: return false
 
-            val updated = toggleMarkdownContent(content, lineIndex, expectedTitle)
+            val updated = toggleMarkdownContent(content, lineIndex, expectedTitle, expectedDone)
                 ?: return false
 
             val bytes = updated.toByteArray(StandardCharsets.UTF_8)
@@ -129,6 +130,7 @@ object TodosPayload {
         content: String,
         preferredLineIndex: Int,
         expectedTitle: String,
+        expectedDone: Boolean? = null,
     ): String? {
         val lines = mutableListOf<String>()
         val endings = mutableListOf<String>()
@@ -188,21 +190,28 @@ object TodosPayload {
             }
         }
         if (targetIdx < 0 && targetTrimmed.isNotEmpty()) {
+            var firstTitleMatch = -1
             for (idx in lines.indices) {
                 if (inFence[idx]) continue
                 val m = CHECKLIST_REGEX.matchEntire(lines[idx]) ?: continue
-                if (m.groupValues[4].trim() == targetTrimmed) {
+                if (m.groupValues[4].trim() != targetTrimmed) continue
+                if (firstTitleMatch < 0) firstTitleMatch = idx
+                val lineDone = m.groupValues[2].equals("x", ignoreCase = true)
+                if (expectedDone == null || lineDone == expectedDone) {
                     targetIdx = idx
                     break
                 }
             }
+            if (targetIdx < 0) targetIdx = firstTitleMatch
         }
         if (targetIdx < 0) return null
 
         val match = CHECKLIST_REGEX.matchEntire(lines[targetIdx]) ?: return null
         val isDone = match.groupValues[2].equals("x", ignoreCase = true)
         val nextMark = if (isDone) " " else "x"
-        lines[targetIdx] = "${match.groupValues[1]}$nextMark${match.groupValues[3]}${match.groupValues[4]}"
+        val tail = match.groupValues[4]
+        val sep = if (tail.isEmpty()) "" else " "
+        lines[targetIdx] = "${match.groupValues[1]}$nextMark${match.groupValues[3]}$sep$tail"
 
         val sb = StringBuilder(content.length)
         for (idx in lines.indices) {

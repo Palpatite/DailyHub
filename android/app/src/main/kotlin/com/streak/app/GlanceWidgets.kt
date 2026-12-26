@@ -57,6 +57,18 @@ object GlanceWidgets {
         }
     }
 
+    suspend fun updateTodos(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val glance = GlanceAppWidgetManager(context)
+        try {
+            val ids = manager.getAppWidgetIds(ComponentName(context, TodosWidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            val widget = TodosWidget()
+            for (id in ids) refresh(context, widget, glance.getGlanceIdBy(id))
+        } catch (_: Exception) {
+        }
+    }
+
     suspend fun updateAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val widgets = listOf<Pair<Class<*>, () -> GlanceAppWidget>>(

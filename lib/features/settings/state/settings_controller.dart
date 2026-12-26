@@ -102,7 +102,7 @@ class SettingsController extends ChangeNotifier {
     _pastFirst = LocalStore.setting('pastFirst', false);
     _hideTracking = LocalStore.setting('hideTracking', false);
     _hideClean = LocalStore.setting('hideClean', false);
-    _notesEnabled = LocalStore.setting('notesEnabled', false);
+    _notesEnabled = false;
     _trackingOption = LocalStore.setting('trackingOption', false);
     _showTodayProgress = LocalStore.setting('showTodayProgress', true);
     _todayWeekStrip = LocalStore.setting('todayWeekStrip', false);

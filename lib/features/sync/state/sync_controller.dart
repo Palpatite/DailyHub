@@ -43,6 +43,8 @@ class SyncController extends ChangeNotifier {
   SyncReport? _lastReport;
   bool _syncing = false;
   bool _pendingFollowUp = false;
+  bool _disposed = false;
+  int _generation = 0;
   Timer? _debounceTimer;
   Timer? _periodicTimer;
 
@@ -55,6 +57,10 @@ class SyncController extends ChangeNotifier {
 
   set onAfterSync(VoidCallback? callback) => _onAfterSync = callback;
 
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _loadFromStore() {
     final map = LocalStore.settingMap(_configKey);
     if (map.isNotEmpty) {
@@ -65,25 +71,33 @@ class SyncController extends ChangeNotifier {
   }
 
   Future<void> saveConfig(S3Config next) async {
+    _generation++;
     _config = next;
     _lastError = null;
     if (_persist) {
       await LocalStore.writeSetting(_configKey, next.toMap());
     }
     _armPeriodicTimer();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> clearConfig() async {
+    _generation++;
     _debounceTimer?.cancel();
+    _debounceTimer = null;
     _periodicTimer?.cancel();
+    _periodicTimer = null;
+    _pendingFollowUp = false;
     _config = const S3Config();
     _status = SyncStatus.idle;
     _lastError = null;
+    _lastSyncAt = null;
+    _lastReport = null;
     if (_persist) {
       await LocalStore.writeSetting(_configKey, const <String, dynamic>{});
+      await LocalStore.writeSetting(_lastSyncKey, '');
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<bool> testConnection(S3Config candidate) async {
@@ -93,46 +107,54 @@ class SyncController extends ChangeNotifier {
   }
 
   void syncOnStartIfEnabled() {
+    if (_disposed) return;
     if (_config.isConfigured && _config.syncOnStart) {
       unawaited(syncNow());
     }
   }
 
   void notifyLocalChange() {
-    if (!_config.isConfigured || !_config.autoSyncOnChange) return;
+    if (_disposed || !_config.isConfigured || !_config.autoSyncOnChange) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounceDuration, () {
       _debounceTimer = null;
-      unawaited(syncNow());
+      if (!_disposed) unawaited(syncNow());
     });
   }
 
   void _armPeriodicTimer() {
     _periodicTimer?.cancel();
     _periodicTimer = null;
-    if (!_config.isConfigured || _config.periodicMinutes <= 0) return;
+    if (_disposed || !_config.isConfigured || _config.periodicMinutes <= 0) {
+      return;
+    }
     _periodicTimer = Timer.periodic(
       Duration(minutes: _config.periodicMinutes),
-      (_) => unawaited(syncNow()),
+      (_) {
+        if (!_disposed) unawaited(syncNow());
+      },
     );
   }
 
   Future<bool> syncNow() async {
-    if (!_config.isConfigured) return false;
+    if (_disposed || !_config.isConfigured) return false;
     if (_syncing) {
       _pendingFollowUp = true;
       return false;
     }
+    final gen = _generation;
+    final activeConfig = _config;
     _syncing = true;
     _pendingFollowUp = false;
     _status = SyncStatus.syncing;
     _lastError = null;
-    notifyListeners();
+    _safeNotify();
 
     var ok = false;
     try {
       final runner = _syncRunner ?? _service.sync;
-      final report = await runner(_config);
+      final report = await runner(activeConfig);
+      if (_disposed || _generation != gen) return false;
       _lastReport = report;
       _lastSyncAt = DateTime.now();
       _status = SyncStatus.success;
@@ -142,18 +164,23 @@ class SyncController extends ChangeNotifier {
           _lastSyncAt!.toIso8601String(),
         );
       }
-      _onAfterSync?.call();
+      if (!_disposed && _generation == gen) {
+        _onAfterSync?.call();
+      }
       ok = true;
     } catch (e) {
+      if (_disposed || _generation != gen) return false;
       _status = SyncStatus.error;
       _lastError = e.toString().replaceFirst('Exception: ', '');
       debugPrint('S3 sync failed: $e');
     } finally {
       _syncing = false;
-      notifyListeners();
-      if (_pendingFollowUp) {
-        _pendingFollowUp = false;
-        unawaited(syncNow());
+      if (!_disposed && _generation == gen) {
+        _safeNotify();
+        if (_pendingFollowUp) {
+          _pendingFollowUp = false;
+          unawaited(syncNow());
+        }
       }
     }
     return ok;
@@ -161,6 +188,8 @@ class SyncController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _generation++;
     _debounceTimer?.cancel();
     _periodicTimer?.cancel();
     super.dispose();

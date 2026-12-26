@@ -113,6 +113,25 @@ class TodosWidgetService {
     });
   }
 
+  /// Refreshes only the `urgentSummary` banner inside an existing Markdown todos widget payload.
+  static Future<void> refreshUrgentSummary() async {
+    if (!hasHomeWidgets) return;
+    try {
+      await HomeWidgetService.prepare();
+      final raw = await HomeWidget.getWidgetData<String>('todos_data');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = json.decode(raw);
+      if (decoded is! Map || decoded['mode'] != 'markdown') return;
+      final map = Map<String, dynamic>.from(decoded);
+      map['urgentSummary'] =
+          DailyWidgetService.urgentSummaryOf(LocalStore.readItems());
+      await HomeWidget.saveWidgetData<String>('todos_data', json.encode(map));
+      await HomeWidget.updateWidget(androidName: _provider, iOSName: _provider);
+    } catch (e) {
+      debugPrint('Urgent summary widget refresh failed: $e');
+    }
+  }
+
   static String _encode(List<Todo> todos) {
     final today = AppClock.today();
     final listed = [

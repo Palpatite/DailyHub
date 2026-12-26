@@ -38,10 +38,13 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   bool _restoredInitialPage = false;
   String? _error;
 
+  late final int _initialSavedPage;
+
   @override
   void initState() {
     super.initState();
-    _currentPage = ReaderPrefs.pdfPage(widget.filePath);
+    _initialSavedPage = ReaderPrefs.pdfPage(widget.filePath);
+    _currentPage = _initialSavedPage;
     if (!File(widget.filePath).existsSync()) {
       _error = '找不到 PDF 文件：${widget.filePath}';
     }
@@ -73,9 +76,11 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
 
     if (!_restoredInitialPage && pages > 0) {
       _restoredInitialPage = true;
-      final saved = ReaderPrefs.pdfPage(widget.filePath).clamp(1, pages);
+      final saved = _initialSavedPage.clamp(1, pages);
       if (saved > 1 && _controller.isReady) {
         unawaited(_controller.goToPage(pageNumber: saved));
+      } else {
+        unawaited(ReaderPrefs.savePdfPage(widget.filePath, _currentPage));
       }
     }
   }
@@ -133,7 +138,9 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
         onPageChanged: (page) {
           if (page != null && mounted) {
             setState(() => _currentPage = page);
-            unawaited(ReaderPrefs.savePdfPage(widget.filePath, page));
+            if (_restoredInitialPage) {
+              unawaited(ReaderPrefs.savePdfPage(widget.filePath, page));
+            }
           }
         },
         errorBannerBuilder: (context, error, _, __) => Center(

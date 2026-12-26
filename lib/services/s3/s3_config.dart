@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class S3Config {
   const S3Config({
     this.endpoint = '',
@@ -64,23 +66,24 @@ class S3Config {
       ...keySegments,
     ];
     final encodedPath = '/${segments.map(encodeRfc3986).join('/')}';
-    return base.replace(path: encodedPath, query: null);
+    final authority = base.hasPort ? '${base.host}:${base.port}' : base.host;
+    return Uri.parse('${base.scheme}://$authority$encodedPath');
   }
 
   static String encodeRfc3986(String input) {
     final buf = StringBuffer();
-    for (final unit in input.codeUnits) {
-      final isUnreserved = (unit >= 0x41 && unit <= 0x5A) ||
-          (unit >= 0x61 && unit <= 0x7A) ||
-          (unit >= 0x30 && unit <= 0x39) ||
-          unit == 0x2D ||
-          unit == 0x2E ||
-          unit == 0x5F ||
-          unit == 0x7E;
+    for (final byte in utf8.encode(input)) {
+      final isUnreserved = (byte >= 0x41 && byte <= 0x5A) ||
+          (byte >= 0x61 && byte <= 0x7A) ||
+          (byte >= 0x30 && byte <= 0x39) ||
+          byte == 0x2D ||
+          byte == 0x2E ||
+          byte == 0x5F ||
+          byte == 0x7E;
       if (isUnreserved) {
-        buf.writeCharCode(unit);
+        buf.writeCharCode(byte);
       } else {
-        buf.write('%${unit.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+        buf.write('%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}');
       }
     }
     return buf.toString();

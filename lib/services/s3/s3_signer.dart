@@ -14,6 +14,7 @@ class S3Signer {
     required String secretAccessKey,
     List<int> payloadBytes = const [],
     String? contentType,
+    String? ifMatch,
     DateTime? now,
   }) {
     final utc = (now ?? DateTime.now()).toUtc();
@@ -28,6 +29,7 @@ class S3Signer {
       'x-amz-date': amzDate,
       if (contentType != null && contentType.isNotEmpty)
         'content-type': contentType,
+      if (ifMatch != null && ifMatch.isNotEmpty) 'if-match': ifMatch,
     };
 
     final sortedKeys = headersToSign.keys.toList()..sort();
@@ -76,6 +78,7 @@ class S3Signer {
       'x-amz-content-sha256': payloadHash,
       if (contentType != null && contentType.isNotEmpty)
         'Content-Type': contentType,
+      if (ifMatch != null && ifMatch.isNotEmpty) 'If-Match': ifMatch,
     };
   }
 

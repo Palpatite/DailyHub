@@ -72,6 +72,11 @@ class LocalStore {
       listener();
     }
   }
+
+  static void notifyExternalChange() {
+    if (_quiet) return;
+    _notifyChanged();
+  }
   static Map<String, int>? _changes;
   static Map<String, int>? _deleted;
   static Map<String, int>? _cleared;
@@ -512,10 +517,15 @@ class LocalStore {
     return result;
   }
 
-  static Future<void> writeCategory(Category category) =>
-      _categories.put(category.id, category.toJson());
+  static Future<void> writeCategory(Category category) async {
+    await _categories.put(category.id, category.toJson());
+    await _touch([category.id]);
+  }
 
-  static Future<void> removeCategory(String id) => _categories.delete(id);
+  static Future<void> removeCategory(String id) async {
+    await _categories.delete(id);
+    await _removed([id]);
+  }
 
   static String categoryKey(String name) => name.trim().toLowerCase();
 

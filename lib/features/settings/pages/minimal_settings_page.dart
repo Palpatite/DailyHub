@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
-import 'package:streak/features/desk_island/desk_island_host.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
@@ -19,13 +18,12 @@ import 'package:streak/features/settings/pages/about_page.dart';
 import 'package:streak/features/settings/pages/app_style_page.dart';
 import 'package:streak/features/settings/pages/archived_habits_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
-import 'package:streak/features/settings/widgets/support_thanks.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
-import 'package:streak/features/settings/widgets/import_apps_card.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
 import 'package:streak/features/settings/widgets/color_theme_sheet.dart';
 import 'package:streak/features/settings/widgets/settings_sheets.dart';
 import 'package:streak/features/settings/widgets/widget_style_list.dart';
+import 'package:streak/features/sync/widgets/s3_sync_card.dart';
 
 class MinimalSettingsPage extends StatelessWidget {
   const MinimalSettingsPage({super.key});
@@ -53,7 +51,6 @@ class MinimalSettingsPage extends StatelessWidget {
                 title: context.l10n.app_style,
                 value: switch (settings.appStyle) {
                   1 => context.l10n.style_minimal,
-                  2 => context.l10n.style_express,
                   _ => context.l10n.style_classic,
                 },
                 onTap: () => AppNavigator.push(const AppStylePage()),
@@ -80,12 +77,6 @@ class MinimalSettingsPage extends StatelessWidget {
                 title: context.l10n.data,
                 subtitle: context.l10n.data_sub,
                 onTap: () => AppNavigator.push(const _DataPage()),
-              ),
-              SoftRow(
-                icon: LucideIcons.heartHandshake,
-                title: context.l10n.support,
-                subtitle: context.l10n.support_sub,
-                onTap: () => AppNavigator.push(const _SupportPage()),
               ),
             ],
           ),
@@ -132,7 +123,7 @@ class _FooterState extends State<_Footer> {
     return Column(
       children: [
         Text(
-          'STREAK',
+          'DAILYHUB',
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w800,
@@ -603,17 +594,7 @@ class _PreferencesPage extends StatelessWidget {
         SectionLabel(context.l10n.prefs_features),
         SoftCard(
           children: [
-            if (DeskIslandHost.supported)
-              SoftRow(
-                icon: LucideIcons.panelTopOpen,
-                title: context.l10n.desk_island,
-                subtitle: context.l10n.desk_island_sub,
-                trailing: _SoftSwitch(
-                  value: settings.deskIsland,
-                  onChanged: settings.setDeskIsland,
-                ),
-              ),
-            if (DeskIslandHost.supported)
+            if (Platform.isWindows)
               SoftRow(
                 icon: LucideIcons.minimize2,
                 title: context.l10n.tray_minimize,
@@ -623,7 +604,7 @@ class _PreferencesPage extends StatelessWidget {
                   onChanged: settings.setMinimizeToTray,
                 ),
               ),
-            if (DeskIslandHost.supported)
+            if (Platform.isWindows)
               SoftRow(
                 icon: LucideIcons.power,
                 title: context.l10n.start_with_windows,
@@ -661,24 +642,6 @@ class _PreferencesPage extends StatelessWidget {
                   if (value != null) settings.setFocusDailyGoal(value.round());
                 },
               ),
-            SoftRow(
-              icon: LucideIcons.notebookPen,
-              title: context.l10n.notes,
-              subtitle: context.l10n.notes_enable_sub,
-              trailing: _SoftSwitch(
-                value: settings.notesEnabled,
-                onChanged: settings.setNotesEnabled,
-              ),
-            ),
-            SoftRow(
-              icon: LucideIcons.sofa,
-              title: context.l10n.gamification_beta,
-              subtitle: context.l10n.island_enable_sub,
-              trailing: _SoftSwitch(
-                value: settings.islandEnabled,
-                onChanged: settings.setIslandEnabled,
-              ),
-            ),
             SoftRow(
               icon: LucideIcons.moveHorizontal,
               title: context.l10n.swipe_cards,
@@ -844,7 +807,7 @@ class _DataPage extends StatelessWidget {
       title: context.l10n.data,
       subtitle: context.l10n.data_sub,
       children: [
-        ImportAppsCard(onTap: () => SettingsActions.importFromApp(context)),
+        const S3SyncCard(),
         const SizedBox(height: 12),
         SoftCard(
           children: [
@@ -900,49 +863,6 @@ class _DataPage extends StatelessWidget {
             ),
           ],
         ),
-      ],
-    );
-  }
-}
-
-class _SupportPage extends StatelessWidget {
-  const _SupportPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return MinimalPage(
-      title: context.l10n.support,
-      subtitle: context.l10n.support_sub,
-      children: [
-        SoftCard(
-          children: [
-            SoftRow(
-              icon: LucideIcons.userPlus,
-              title: context.l10n.share_friends,
-              subtitle: context.l10n.share_friends_sub,
-              onTap: () => SettingsActions.shareWithFriend(context),
-            ),
-            SoftRow(
-              icon: LucideIcons.star,
-              title: context.l10n.github_star_row,
-              subtitle: context.l10n.github_star_sub,
-              onTap: () => SettingsActions.openUrl(context, kGitHubUrl),
-            ),
-            SoftRow(
-              icon: LucideIcons.coffee,
-              title: context.l10n.buy_coffee,
-              subtitle: context.l10n.buy_coffee_sub,
-              onTap: () => SettingsActions.openUrl(context, kCoffeeUrl),
-            ),
-            SoftRow(
-              icon: LucideIcons.messageSquare,
-              title: context.l10n.report_issue,
-              subtitle: context.l10n.report_issue_sub,
-              onTap: () => SettingsActions.openUrl(context, '$kIssuesUrl/new'),
-            ),
-          ],
-        ),
-        const SupportThanks(),
       ],
     );
   }

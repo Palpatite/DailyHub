@@ -43,6 +43,8 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             FocusBoardWidgetProvider::class.java,
             HeatmapWidgetProvider::class.java,
             TodosWidgetProvider::class.java,
+            DailyOverviewWidgetProvider::class.java,
+            ItemExpiryWidgetProvider::class.java,
         )
 
         fun keepFresh(context: Context) {

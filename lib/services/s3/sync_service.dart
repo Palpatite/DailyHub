@@ -38,31 +38,52 @@ class SyncService {
         _dataDirProvider = dataDirProvider ?? appDataDir;
 
   static const _stateKey = 'state.json';
+  static final _sha256Hex = RegExp(r'^[a-fA-F0-9]{64}$');
 
   final S3ObjectStore Function(S3Config config) _storeFactory;
   final Future<Directory> Function() _dataDirProvider;
 
-  Future<bool> testConnection(S3Config config) =>
-      _storeFactory(config).testConnection();
+  Future<bool> testConnection(S3Config config) async {
+    final store = _storeFactory(config);
+    try {
+      return await store.testConnection();
+    } finally {
+      store.close();
+    }
+  }
 
   Future<SyncReport> sync(S3Config config) async {
     final store = _storeFactory(config);
+    try {
+      try {
+        return await _syncOnce(store);
+      } on S3PreconditionFailedException {
+        // Remote state changed concurrently between GET and PUT; re-fetch, re-merge, retry once.
+        return await _syncOnce(store);
+      }
+    } finally {
+      store.close();
+    }
+  }
+
+  Future<SyncReport> _syncOnce(S3ObjectStore store) async {
     final dataDir = await _dataDirProvider();
     final mealsDir = Directory('${dataDir.path}/meals');
 
-    // 1. Download remote state (if any)
-    final remoteBytes = await store.getObjectBytes(_stateKey);
+    // 1. Download remote state + ETag (if any)
+    final remoteObj = await store.getObject(_stateKey);
+    final remoteEtag = remoteObj?.etag;
     Map<String, dynamic> remote = const {};
-    if (remoteBytes != null && remoteBytes.isNotEmpty) {
+    if (remoteObj != null && remoteObj.bytes.isNotEmpty) {
       final decoded = jsonDecode(
-        const Utf8Decoder(allowMalformed: true).convert(remoteBytes),
+        const Utf8Decoder(allowMalformed: true).convert(remoteObj.bytes),
       );
       if (decoded is Map) {
         remote = Map<String, dynamic>.from(decoded);
       }
     }
 
-    // 2. Parse remote collections safely
+    // 2. Parse remote collections & timestamp maps safely
     List<T> parseList<T>(
       Object? raw,
       T Function(Map<String, dynamic>) builder,
@@ -78,17 +99,21 @@ class SyncService {
       return out;
     }
 
+    Map<String, int> parseStamps(Object? raw) => {
+          if (raw is Map)
+            for (final e in raw.entries)
+              if (e.value is num) '${e.key}': (e.value as num).toInt(),
+        };
+
     final remoteHabits = parseList(remote['habits'], Habit.fromMap);
     final remoteCategories = parseList(remote['categories'], Category.fromMap);
     final remoteFocus = parseList(remote['focus'], FocusSession.fromMap);
     final remoteWeights = parseList(remote['weights'], WeightEntry.fromMap);
     final remoteMeals = parseList(remote['meals'], MealEntry.fromMap);
     final remoteItems = parseList(remote['items'], TrackedItem.fromMap);
-    final remoteDeleted = <String, int>{
-      if (remote['deleted'] is Map)
-        for (final e in (remote['deleted'] as Map).entries)
-          if (e.value is int) '${e.key}': e.value as int,
-    };
+    final remoteDeleted = parseStamps(remote['deleted']);
+    final remoteChanges = parseStamps(remote['changes']);
+    final remoteDays = parseStamps(remote['days']);
 
     // 3. Read local collections & ensure local meal photos have SHA-256 hashes
     final localHabits = LocalStore.readHabits().values.toList();
@@ -98,16 +123,31 @@ class SyncService {
     final localMeals = await _ensureLocalMealHashes(LocalStore.readMeals());
     final localItems = LocalStore.readItems();
 
-    // 4. Merge all collections
+    // 4. Merge all collections with change/day/tombstone stamps
     final mergedHabits = SyncMerger.mergeHabits(
       localHabits,
       remoteHabits,
+      localChanges: LocalStore.changes,
+      remoteChanges: remoteChanges,
+      localDays: LocalStore.days,
+      remoteDays: remoteDays,
       localDeleted: LocalStore.deleted,
       remoteDeleted: remoteDeleted,
     );
-    final mergedCategories =
-        SyncMerger.mergeCategories(localCategories, remoteCategories);
-    final mergedFocus = SyncMerger.mergeFocus(localFocus, remoteFocus);
+    final mergedCategories = SyncMerger.mergeCategories(
+      localCategories,
+      remoteCategories,
+      localChanges: LocalStore.changes,
+      remoteChanges: remoteChanges,
+      localDeleted: LocalStore.deleted,
+      remoteDeleted: remoteDeleted,
+    );
+    final mergedFocus = SyncMerger.mergeFocus(
+      localFocus,
+      remoteFocus,
+      localDeleted: LocalStore.deleted,
+      remoteDeleted: remoteDeleted,
+    );
     final mergedWeights = SyncMerger.mergeById<WeightEntry>(
       localWeights,
       remoteWeights,
@@ -127,74 +167,109 @@ class SyncService {
       updatedAtOf: (e) => e.updatedAt,
     );
 
-    // 5. Sync meal photos (content-addressed deduplication)
+    // 5. Sync meal photos (content-addressed SHA-256 deduplication with hash validation)
     var photosUploaded = 0;
     var photosDownloaded = 0;
     final hydratedMeals = <MealEntry>[];
     final localMealById = {for (final m in localMeals) m.id: m};
 
     for (final meal in mergedMeals) {
-      if (meal.isDeleted || meal.photoHash.isEmpty) {
+      final hash = meal.photoHash.trim().toLowerCase();
+      if (meal.isDeleted || !_sha256Hex.hasMatch(hash)) {
         hydratedMeals.add(meal);
         continue;
       }
-      final hash = meal.photoHash;
       final remotePhotoKey = 'media/meals/$hash.jpg';
 
-      // Preserve local path if this device already holds the file
-      var localPath = meal.photoPath;
-      if (localPath.isEmpty || !File(localPath).existsSync()) {
-        final existingLocal = localMealById[meal.id]?.photoPath ?? '';
-        if (existingLocal.isNotEmpty && File(existingLocal).existsSync()) {
-          localPath = existingLocal;
+      // Only reuse local path if it belongs to the SAME content hash!
+      var localPath = '';
+      if (meal.photoPath.isNotEmpty && File(meal.photoPath).existsSync()) {
+        final existing = localMealById[meal.id];
+        if (existing == null || existing.photoHash.toLowerCase() == hash) {
+          localPath = meal.photoPath;
+        }
+      }
+      if (localPath.isEmpty) {
+        final existingLocal = localMealById[meal.id];
+        if (existingLocal != null &&
+            existingLocal.photoHash.toLowerCase() == hash &&
+            existingLocal.photoPath.isNotEmpty &&
+            File(existingLocal.photoPath).existsSync()) {
+          localPath = existingLocal.photoPath;
         }
       }
       final canonicalLocalPath =
-          '${mealsDir.path}/meal_${hash.substring(0, hash.length >= 16 ? 16 : hash.length)}.jpg';
-      if ((localPath.isEmpty || !File(localPath).existsSync()) &&
-          File(canonicalLocalPath).existsSync()) {
-        localPath = canonicalLocalPath;
+          '${mealsDir.path}/meal_${hash.substring(0, 16)}.jpg';
+      if (localPath.isEmpty && File(canonicalLocalPath).existsSync()) {
+        final diskHash =
+            sha256.convert(await File(canonicalLocalPath).readAsBytes()).toString();
+        if (diskHash == hash) {
+          localPath = canonicalLocalPath;
+        }
       }
 
       if (localPath.isNotEmpty && File(localPath).existsSync()) {
         final existsRemote = await store.headObject(remotePhotoKey);
         if (!existsRemote) {
           final bytes = await File(localPath).readAsBytes();
-          await store.putObjectBytes(
-            remotePhotoKey,
-            bytes,
-            contentType: 'image/jpeg',
-          );
-          photosUploaded++;
+          final verifiedHash = sha256.convert(bytes).toString();
+          if (verifiedHash == hash) {
+            await store.putObjectBytes(
+              remotePhotoKey,
+              bytes,
+              contentType: 'image/jpeg',
+            );
+            photosUploaded++;
+          }
         }
-        hydratedMeals.add(meal.copyWith(photoPath: localPath));
+        hydratedMeals.add(meal.copyWith(photoPath: localPath, photoHash: hash));
       } else {
         final bytes = await store.getObjectBytes(remotePhotoKey);
         if (bytes != null && bytes.isNotEmpty) {
           if (!mealsDir.existsSync()) mealsDir.createSync(recursive: true);
           await File(canonicalLocalPath).writeAsBytes(bytes, flush: true);
           photosDownloaded++;
-          hydratedMeals.add(meal.copyWith(photoPath: canonicalLocalPath));
+          hydratedMeals.add(
+            meal.copyWith(photoPath: canonicalLocalPath, photoHash: hash),
+          );
         } else {
-          hydratedMeals.add(meal);
+          hydratedMeals.add(meal.copyWith(photoPath: '', photoHash: hash));
         }
       }
     }
     mergedMeals = hydratedMeals;
 
-    // 6. Apply merged data locally QUIETLY (no LocalStore.onChanged loop!)
+    // 6. Merge dailyCalorieGoal by updatedAt timestamp (so edits & clears propagate)
     final remoteCalGoal = (remote['dailyCalorieGoal'] as num?)?.toInt();
+    final remoteCalTs = (remote['dailyCalorieGoalUpdatedAt'] as num?)?.toInt() ?? 0;
     final localCalGoal =
         LocalStore.setting(MealsController.dailyCalorieGoalKey, 0);
-    final mergedCalGoal = localCalGoal > 0
-        ? localCalGoal
-        : (remoteCalGoal != null && remoteCalGoal > 0 ? remoteCalGoal : 0);
+    final localCalTs =
+        LocalStore.setting(MealsController.dailyCalorieGoalUpdatedAtKey, 0);
 
-    final mergedDeleted = <String, int>{
-      ...remoteDeleted,
-      ...LocalStore.deleted,
-    };
+    int mergedCalGoal;
+    int mergedCalTs;
+    if (remoteCalGoal != null && remoteCalTs > localCalTs) {
+      mergedCalGoal = remoteCalGoal;
+      mergedCalTs = remoteCalTs;
+    } else if (localCalTs > remoteCalTs) {
+      mergedCalGoal = localCalGoal;
+      mergedCalTs = localCalTs;
+    } else {
+      mergedCalGoal = localCalGoal > 0
+          ? localCalGoal
+          : (remoteCalGoal != null && remoteCalGoal > 0 ? remoteCalGoal : 0);
+      mergedCalTs = localCalTs > remoteCalTs ? localCalTs : remoteCalTs;
+    }
+
+    // 7. Apply merged data locally QUIETLY (no LocalStore.onChanged loop!)
+    final mergedDeleted = SyncMerger.mergeStamps(LocalStore.deleted, remoteDeleted);
+    final mergedChanges = SyncMerger.mergeStamps(LocalStore.changes, remoteChanges);
+    final mergedDays = SyncMerger.mergeStamps(LocalStore.days, remoteDays);
+
     final mergedHabitIds = {for (final h in mergedHabits) h.id};
+    final mergedCatIds = {for (final c in mergedCategories) c.id};
+    final mergedFocusIds = {for (final f in mergedFocus) f.id};
 
     await LocalStore.quietly(() async {
       for (final local in localHabits) {
@@ -203,12 +278,42 @@ class SyncService {
           await LocalStore.removeHabit(local.id);
         }
       }
+      for (final local in localCategories) {
+        if (!mergedCatIds.contains(local.id) &&
+            mergedDeleted.containsKey(local.id)) {
+          await LocalStore.removeCategory(local.id);
+        }
+      }
+      final removedFocus = [
+        for (final f in localFocus)
+          if (!mergedFocusIds.contains(f.id) && mergedDeleted.containsKey(f.id))
+            f.id,
+      ];
+      if (removedFocus.isNotEmpty) {
+        await LocalStore.removeFocusSessions(removedFocus);
+      }
+
       for (final entry in remoteDeleted.entries) {
         final prev = LocalStore.deleted[entry.key];
         if (prev == null || entry.value > prev) {
           await LocalStore.stampDeleted(entry.key, entry.value);
         }
       }
+      for (final entry in remoteChanges.entries) {
+        final prev = LocalStore.changes[entry.key];
+        if (prev == null || entry.value > prev) {
+          await LocalStore.stampChange(entry.key, entry.value);
+        }
+      }
+      final newerDays = <String, int>{};
+      for (final entry in remoteDays.entries) {
+        final prev = LocalStore.days[entry.key];
+        if (prev == null || entry.value > prev) {
+          newerDays[entry.key] = entry.value;
+        }
+      }
+      if (newerDays.isNotEmpty) await LocalStore.stampDays(newerDays);
+
       for (final h in mergedHabits) {
         await LocalStore.writeHabit(h);
       }
@@ -227,22 +332,29 @@ class SyncService {
       for (final i in mergedItems) {
         await LocalStore.writeItem(i);
       }
-      if (mergedCalGoal != localCalGoal) {
+      if (mergedCalGoal != localCalGoal || mergedCalTs != localCalTs) {
         await LocalStore.writeSetting(
           MealsController.dailyCalorieGoalKey,
           mergedCalGoal,
         );
+        await LocalStore.writeSetting(
+          MealsController.dailyCalorieGoalUpdatedAtKey,
+          mergedCalTs,
+        );
       }
     });
 
-    // 7. Build sanitized remote payload (NO local paths, NO mdTodoUri, NO S3 secrets)
+    // 8. Build sanitized remote payload (NO local paths, NO mdTodoUri, NO S3 secrets)
     final payload = <String, Object?>{
       'app': 'dailyhub',
       'schema': 2,
       'syncedAt': DateTime.now().toUtc().toIso8601String(),
       'device': LocalStore.deviceId,
       'deleted': mergedDeleted,
+      'changes': mergedChanges,
+      'days': mergedDays,
       'dailyCalorieGoal': mergedCalGoal,
+      'dailyCalorieGoalUpdatedAt': mergedCalTs,
       'habits': [for (final h in mergedHabits) h.toMap()],
       'categories': [for (final c in mergedCategories) c.toMap()],
       'focus': [for (final f in mergedFocus) f.toMap()],
@@ -258,6 +370,7 @@ class SyncService {
       _stateKey,
       encoded,
       contentType: 'application/json; charset=utf-8',
+      ifMatch: remoteEtag,
     );
 
     final totalPulled = remoteHabits.length +
