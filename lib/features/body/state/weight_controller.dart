@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:uuid/uuid.dart';
 
 class WeightController extends ChangeNotifier {
@@ -120,7 +123,10 @@ class WeightController extends ChangeNotifier {
     );
     _entries.add(entry);
     _sort();
-    if (_persist) await LocalStore.writeWeight(entry);
+    if (_persist) {
+      await LocalStore.writeWeight(entry);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
     return entry;
   }
@@ -142,7 +148,10 @@ class WeightController extends ChangeNotifier {
     );
     _entries[idx] = updated;
     _sort();
-    if (_persist) await LocalStore.writeWeight(updated);
+    if (_persist) {
+      await LocalStore.writeWeight(updated);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
   }
 
@@ -152,7 +161,10 @@ class WeightController extends ChangeNotifier {
     final now = DateTime.now();
     final tombstone = _entries[idx].copyWith(deletedAt: now, updatedAt: now);
     _entries[idx] = tombstone;
-    if (_persist) await LocalStore.writeWeight(tombstone);
+    if (_persist) {
+      await LocalStore.writeWeight(tombstone);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
   }
 

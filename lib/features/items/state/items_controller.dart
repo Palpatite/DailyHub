@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/notification_service.dart';
 import 'package:uuid/uuid.dart';
 
@@ -88,7 +91,10 @@ class ItemsController extends ChangeNotifier {
       updatedAt: now,
     );
     _items.add(item);
-    if (_persist) await LocalStore.writeItem(item);
+    if (_persist) {
+      await LocalStore.writeItem(item);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     await _safeSchedule(item);
     notifyListeners();
     return item;
@@ -99,7 +105,10 @@ class ItemsController extends ChangeNotifier {
     if (idx < 0) return;
     final stamped = updated.copyWith(updatedAt: DateTime.now());
     _items[idx] = stamped;
-    if (_persist) await LocalStore.writeItem(stamped);
+    if (_persist) {
+      await LocalStore.writeItem(stamped);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     if (stamped.isActive) {
       await _safeSchedule(stamped);
     } else {
@@ -116,7 +125,10 @@ class ItemsController extends ChangeNotifier {
       updatedAt: DateTime.now(),
     );
     _items[idx] = updated;
-    if (_persist) await LocalStore.writeItem(updated);
+    if (_persist) {
+      await LocalStore.writeItem(updated);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     await _safeCancel(id);
     notifyListeners();
   }
@@ -127,7 +139,10 @@ class ItemsController extends ChangeNotifier {
     final now = DateTime.now();
     final tombstone = _items[idx].copyWith(deletedAt: now, updatedAt: now);
     _items[idx] = tombstone;
-    if (_persist) await LocalStore.writeItem(tombstone);
+    if (_persist) {
+      await LocalStore.writeItem(tombstone);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     await _safeCancel(id);
     notifyListeners();
   }

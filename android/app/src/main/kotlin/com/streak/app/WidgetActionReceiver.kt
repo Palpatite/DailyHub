@@ -71,6 +71,37 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
     private fun toggleTodo(context: Context, intent: Intent) {
         val todoId = intent.getStringExtra(EXTRA_TODO_ID) ?: return
+        if (TodosPayload.isMarkdownMode(context)) {
+            val mdUri = TodosPayload.markdownUri(context)
+            val target = TodosPayload.findById(context, todoId)
+            val lineIndex = target?.optInt("lineIndex", -1) ?: -1
+            val title = target?.optString("title").orEmpty()
+            val optimisticOk = TodosPayload.toggleDone(context, todoId)
+            val pending = goAsync()
+            val app = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    if (optimisticOk) GlanceWidgets.updateAll(app)
+                    val wrote = TodosPayload.toggleMarkdownSaf(app, mdUri, lineIndex, title)
+                    if (!wrote && optimisticOk) {
+                        // Revert optimistic toggle if SAF writeback failed (e.g. permission revoked)
+                        TodosPayload.toggleDone(app, todoId)
+                        GlanceWidgets.updateAll(app)
+                    }
+                } catch (_: Exception) {
+                    if (optimisticOk) {
+                        TodosPayload.toggleDone(app, todoId)
+                        try {
+                            GlanceWidgets.updateAll(app)
+                        } catch (_: Exception) {
+                        }
+                    }
+                } finally {
+                    GlanceWidgets.release(pending)
+                }
+            }
+            return
+        }
         if (TodosPayload.toggleDone(context, todoId)) repaintGlance(context)
         WidgetActionWorker.enqueue(context, "streak://toggleTodo?todoId=$todoId")
     }

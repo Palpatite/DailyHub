@@ -418,6 +418,39 @@ class _MarkdownTodosSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (controller.writePermissionWarning != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.triangleAlert,
+                      size: 16,
+                      color: Color(0xFFF59E0B),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        controller.writePermissionWarning!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(LucideIcons.x, size: 15),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: controller.clearWritePermissionWarning,
+                    ),
+                  ],
+                ),
+              ),
             if (controller.error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

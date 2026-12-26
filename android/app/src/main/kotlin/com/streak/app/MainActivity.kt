@@ -197,9 +197,11 @@ class MainActivity : FlutterFragmentActivity() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
+            var writePersisted = false
             if (grantedFlags != 0) {
                 try {
                     contentResolver.takePersistableUriPermission(uri, grantedFlags)
+                    writePersisted = (grantedFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
                 } catch (_: SecurityException) {
                     // Fallback: attempt read-only persistence if write wasn't persistable.
                     if ((grantedFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
@@ -213,7 +215,13 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
             }
-            callback?.success(mapOf("uri" to uri.toString(), "name" to queryDisplayName(uri)))
+            callback?.success(
+                mapOf(
+                    "uri" to uri.toString(),
+                    "name" to queryDisplayName(uri),
+                    "writePersisted" to writePersisted,
+                ),
+            )
             return
         }
         super.onActivityResult(requestCode, resultCode, data)

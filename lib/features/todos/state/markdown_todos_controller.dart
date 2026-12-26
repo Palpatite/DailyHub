@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/todos/data/markdown_todo_parser.dart';
 import 'package:streak/services/saf_file_service.dart';
+import 'package:streak/services/todos_widget_service.dart';
 
 class MarkdownTodosController extends ChangeNotifier {
   MarkdownTodosController({
@@ -33,6 +34,7 @@ class MarkdownTodosController extends ChangeNotifier {
   bool _loading = false;
   bool _binding = false;
   String? _error;
+  String? _writePermissionWarning;
   Future<void> _writeChain = Future<void>.value();
 
   bool get isBound => _uri.isNotEmpty;
@@ -41,6 +43,24 @@ class MarkdownTodosController extends ChangeNotifier {
   List<MarkdownTodoItem> get items => _items;
   bool get loading => _loading;
   String? get error => _error;
+  String? get writePermissionWarning => _writePermissionWarning;
+
+  void clearWritePermissionWarning() {
+    if (_writePermissionWarning == null) return;
+    _writePermissionWarning = null;
+    notifyListeners();
+  }
+
+  void _syncWidget() {
+    if (!_persistHandle) return;
+    unawaited(
+      TodosWidgetService.syncMarkdown(
+        uri: _uri,
+        fileName: _fileName,
+        items: _items,
+      ),
+    );
+  }
 
   Future<T> _serialized<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -67,10 +87,14 @@ class MarkdownTodosController extends ChangeNotifier {
       _rawContent = content;
       _items = MarkdownTodoParser.parse(content);
       _error = null;
+      _writePermissionWarning = picked.writePersisted
+          ? null
+          : '当前文件提供方未授予永久写入权限，应用重启或桌面小组件直勾后可能需要重新绑定（建议优先选择手机本地存储中的 .md 文件）。';
       if (_persistHandle) {
         await LocalStore.writeSetting(_uriKey, _uri);
         await LocalStore.writeSetting(_nameKey, _fileName);
       }
+      _syncWidget();
       notifyListeners();
       return true;
     } catch (e) {
@@ -91,10 +115,12 @@ class MarkdownTodosController extends ChangeNotifier {
       _rawContent = content;
       _items = MarkdownTodoParser.parse(content);
       _error = null;
+      _writePermissionWarning = null;
       if (_persistHandle) {
         await LocalStore.writeSetting(_uriKey, _uri);
         await LocalStore.writeSetting(_nameKey, _fileName);
       }
+      _syncWidget();
       notifyListeners();
       return true;
     } catch (e) {
@@ -112,10 +138,12 @@ class MarkdownTodosController extends ChangeNotifier {
     _rawContent = '';
     _items = const [];
     _error = null;
+    _writePermissionWarning = null;
     if (_persistHandle) {
       await LocalStore.writeSetting(_uriKey, '');
       await LocalStore.writeSetting(_nameKey, '');
     }
+    _syncWidget();
     notifyListeners();
   }
 
@@ -127,6 +155,7 @@ class MarkdownTodosController extends ChangeNotifier {
     try {
       _rawContent = await _storage.readText(_uri);
       _items = MarkdownTodoParser.parse(_rawContent);
+      _syncWidget();
     } catch (e) {
       _error = '读取待办文件失败，请重新绑定：$e';
       _items = const [];
@@ -145,6 +174,7 @@ class MarkdownTodosController extends ChangeNotifier {
           _rawContent = updated;
           _items = MarkdownTodoParser.parse(updated);
           _error = null;
+          _syncWidget();
           notifyListeners();
           return true;
         } catch (e) {
@@ -171,6 +201,7 @@ class MarkdownTodosController extends ChangeNotifier {
           _rawContent = updated;
           _items = MarkdownTodoParser.parse(updated);
           _error = null;
+          _syncWidget();
           notifyListeners();
           return true;
         } catch (e) {
@@ -197,6 +228,7 @@ class MarkdownTodosController extends ChangeNotifier {
           _rawContent = updated;
           _items = MarkdownTodoParser.parse(updated);
           _error = null;
+          _syncWidget();
           notifyListeners();
           return true;
         } catch (e) {

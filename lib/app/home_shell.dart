@@ -40,6 +40,7 @@ import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/auto_sync.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/health_steps.dart';
 import 'package:streak/services/home_widget_service.dart';
 import 'package:streak/services/widget_action_service.dart';
@@ -338,6 +339,7 @@ class _HomeShellState extends State<HomeShell>
       });
       context.read<TodosController>().refresh();
       unawaited(context.read<MarkdownTodosController>().reload());
+      unawaited(DailyWidgetService.syncFromStore());
       drainFocusActions();
       context.read<SettingsController>().runAutoBackup();
       AutoSync.resume();

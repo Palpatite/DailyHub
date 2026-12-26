@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:uuid/uuid.dart';
 
 class MealsController extends ChangeNotifier {
@@ -31,6 +34,7 @@ class MealsController extends ChangeNotifier {
     _dailyCalorieGoal = clamped;
     if (_persist) {
       await LocalStore.writeSetting(dailyCalorieGoalKey, clamped);
+      unawaited(DailyWidgetService.syncFromStore());
     }
     notifyListeners();
   }
@@ -163,7 +167,10 @@ class MealsController extends ChangeNotifier {
     );
     _entries.add(entry);
     _sort();
-    if (_persist) await LocalStore.writeMeal(entry);
+    if (_persist) {
+      await LocalStore.writeMeal(entry);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
     return entry;
   }
@@ -192,7 +199,10 @@ class MealsController extends ChangeNotifier {
     );
     _entries[idx] = updated;
     _sort();
-    if (_persist) await LocalStore.writeMeal(updated);
+    if (_persist) {
+      await LocalStore.writeMeal(updated);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
   }
 
@@ -202,7 +212,10 @@ class MealsController extends ChangeNotifier {
     final now = DateTime.now();
     final tombstone = _entries[idx].copyWith(deletedAt: now, updatedAt: now);
     _entries[idx] = tombstone;
-    if (_persist) await LocalStore.writeMeal(tombstone);
+    if (_persist) {
+      await LocalStore.writeMeal(tombstone);
+      unawaited(DailyWidgetService.syncFromStore());
+    }
     notifyListeners();
   }
 

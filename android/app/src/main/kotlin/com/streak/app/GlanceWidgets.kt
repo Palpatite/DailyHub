@@ -66,6 +66,8 @@ object GlanceWidgets {
             FocusWidgetProvider::class.java to { FocusWidget() },
             FocusBoardWidgetProvider::class.java to { FocusBoardWidget() },
             TodosWidgetProvider::class.java to { TodosWidget() },
+            DailyOverviewWidgetProvider::class.java to { DailyOverviewWidget() },
+            ItemExpiryWidgetProvider::class.java to { ItemExpiryWidget() },
         )
         val glance = GlanceAppWidgetManager(context)
         for ((provider, widget) in widgets) {

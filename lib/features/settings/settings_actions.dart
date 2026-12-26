@@ -32,6 +32,7 @@ import 'package:streak/services/notification_service.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
 import 'package:streak/services/backup_service.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/auto_sync.dart';
 import 'package:streak/services/folder_sync.dart';
 import 'package:streak/services/home_widget_service.dart';
@@ -161,6 +162,7 @@ class SettingsActions {
     items.reload();
     await items.syncAllNotifications();
     await HomeWidgetService.sync(habits.asMap);
+    await DailyWidgetService.syncFromStore();
   }
 
   static Future<void> refreshFolder(BuildContext context) async {

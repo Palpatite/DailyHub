@@ -40,6 +40,7 @@ import 'package:streak/features/todos/state/todo_tags_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/core/widgets/flame_mark.dart';
 import 'package:streak/services/backup_service.dart';
+import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/focus_service.dart';
 import 'package:streak/services/folder_sync.dart';
 import 'package:streak/services/home_widget_service.dart';
@@ -214,6 +215,7 @@ void _run() {
             final controller = HabitsController();
             context.read<TodosController>().onDone = controller.creditTodo;
             HomeWidgetService.sync(controller.asMap);
+            unawaited(DailyWidgetService.syncFromStore());
             WidgetsBinding.instance.addPostFrameCallback(
               (_) => controller.rescheduleReminders(),
             );

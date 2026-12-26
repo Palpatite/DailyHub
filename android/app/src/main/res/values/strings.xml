@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DailyHub</string>
-    <string name="widget_description">Track your habits and build streaks</string>
-    <string name="widget_heatmap_label">Streak heatmap</string>
-    <string name="widget_habit_label">Streak habits</string>
-    <string name="widget_today_label">Streak today</string>
-    <string name="widget_stats_label">Streak summary</string>
-    <string name="widget_focus_label">Streak focus</string>
-    <string name="widget_focus_board_label">Streak focus board</string>
-    <string name="widget_todos_label">Streak to-do</string>
-    <string name="widget_todos_description">See what is left to do today</string>
+    <string name="widget_description">记录习惯打卡、身体数据与日常提醒</string>
+    <string name="widget_heatmap_label">DailyHub · 习惯热力图</string>
+    <string name="widget_habit_label">DailyHub · 习惯打卡</string>
+    <string name="widget_today_label">DailyHub · 今日习惯</string>
+    <string name="widget_stats_label">DailyHub · 习惯汇总</string>
+    <string name="widget_focus_label">DailyHub · 专注计时</string>
+    <string name="widget_focus_board_label">DailyHub · 专注面板</string>
+    <string name="widget_todos_label">DailyHub · 随记</string>
+    <string name="widget_todos_description">展示绑定 Markdown 待办并支持桌面直接勾选</string>
+    <string name="widget_daily_overview_label">DailyHub · 每日概览</string>
+    <string name="widget_daily_overview_description">一眼查看体重变化、今日热量与物品临期提醒</string>
+    <string name="widget_item_expiry_label">DailyHub · 物品提醒</string>
+    <string name="widget_item_expiry_description">药品有效期与电子产品保修期临期倒计时</string>
 </resources>

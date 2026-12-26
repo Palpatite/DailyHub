@@ -5,10 +5,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 class PickedTextFile {
-  const PickedTextFile({required this.uri, required this.name});
+  const PickedTextFile({
+    required this.uri,
+    required this.name,
+    this.writePersisted = true,
+  });
 
   final String uri;
   final String name;
+  final bool writePersisted;
 }
 
 class SafFileService {
@@ -24,7 +29,12 @@ class SafFileService {
       final uri = result['uri'] as String?;
       if (uri == null || uri.isEmpty) return null;
       final name = (result['name'] as String?) ?? 'todo.md';
-      return PickedTextFile(uri: uri, name: name);
+      final writePersisted = (result['writePersisted'] as bool?) ?? true;
+      return PickedTextFile(
+        uri: uri,
+        name: name,
+        writePersisted: writePersisted,
+      );
     }
 
     final result = await FilePicker.platform.pickFiles(
@@ -50,7 +60,12 @@ class SafFileService {
       final uri = result['uri'] as String?;
       if (uri == null || uri.isEmpty) return null;
       final name = (result['name'] as String?) ?? suggestedName;
-      return PickedTextFile(uri: uri, name: name);
+      final writePersisted = (result['writePersisted'] as bool?) ?? true;
+      return PickedTextFile(
+        uri: uri,
+        name: name,
+        writePersisted: writePersisted,
+      );
     }
 
     final path = await FilePicker.platform.saveFile(

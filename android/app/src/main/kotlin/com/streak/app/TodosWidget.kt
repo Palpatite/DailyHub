@@ -197,7 +197,13 @@ class TodosWidget : GlanceAppWidget() {
                 .padding(start = 12.dp, top = 9.dp, bottom = 9.dp),
         ) {
             val edge = GlanceModifier.fillMaxWidth().padding(end = 12.dp)
-            val title = WidgetText.title(context, "todos_open", "To-do")
+            val isMd = TodosPayload.isMarkdownMode(context)
+            val title = if (isMd) {
+                TodosPayload.fileName(context).ifEmpty { "随记待办" }
+            } else {
+                WidgetText.title(context, "todos_open", "To-do")
+            }
+            val urgentBanner = if (isMd) TodosPayload.urgentSummary(context) else ""
             val add = if (compact) 22f else 26f
             Row(modifier = edge, verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = GlanceModifier.defaultWeight()) {
@@ -214,12 +220,18 @@ class TodosWidget : GlanceAppWidget() {
             }
             Spacer(GlanceModifier.height(4.dp))
             if (todos.isEmpty()) {
-                val empty = WidgetText.get(
-                    context,
-                    if (TodosPayload.raw(context) == null) "open_to_sync" else "todos_empty",
-                    "Nothing left for today",
-                )
-                Drawn(WidgetDraw.text(context, empty, 13f, card.muted, 600, width - 24f), density, empty)
+                val empty = if (isMd) {
+                    if (TodosPayload.markdownUri(context).isEmpty()) "点击绑定本地 Markdown 待办" else "暂无待办事项"
+                } else {
+                    WidgetText.get(
+                        context,
+                        if (TodosPayload.raw(context) == null) "open_to_sync" else "todos_empty",
+                        "Nothing left for today",
+                    )
+                }
+                Box(modifier = GlanceModifier.defaultWeight()) {
+                    Drawn(WidgetDraw.text(context, empty, 13f, card.muted, 600, width - 24f), density, empty)
+                }
             } else if (!arrows) {
                 LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                     items(todos.size) { i -> Box(edge) { TodoRow(context, card, density, todos[i], width - 24f, compact) } }
@@ -241,6 +253,23 @@ class TodosWidget : GlanceAppWidget() {
                     for (todo in fit) Box(edge) { TodoRow(context, card, density, todo, width - 24f, compact) }
                 }
                 if (more) WidgetScroll.Arrows(context, card.ink, appWidgetId, density, from, fit.size, todos.size, 12f)
+            }
+            if (urgentBanner.isNotEmpty()) {
+                Spacer(GlanceModifier.height(6.dp))
+                Box(
+                    modifier = edge
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(Color(0x26F59E0B)))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clickable(openPageAction(context, "todos")),
+                ) {
+                    val badge = "物品提醒 · $urgentBanner"
+                    Drawn(
+                        WidgetDraw.text(context, badge, 10.5f, Color(0xFFD97706), 700, width - 40f),
+                        density,
+                        badge,
+                    )
+                }
             }
         }
     }
