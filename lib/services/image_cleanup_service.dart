@@ -18,6 +18,9 @@ class ImageCleanupService {
       used.addAll(todo.photos);
       if (todo.cover.isNotEmpty) used.add(todo.cover);
     }
+    for (final meal in LocalStore.readMeals()) {
+      if (meal.photoPath.isNotEmpty) used.add(meal.photoPath);
+    }
     used.addAll(
       List<String>.from(LocalStore.setting('focusImages', const <String>[])),
     );

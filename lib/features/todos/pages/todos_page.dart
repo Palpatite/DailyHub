@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
@@ -23,60 +24,91 @@ Future<void> showQuickMarkdownTodoSheet(BuildContext context) async {
     final bound = await todos.bindFile();
     if (!bound || !context.mounted) return;
   }
-  final ctrl = TextEditingController();
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (sheetContext) {
-      final bottom = MediaQuery.viewInsetsOf(sheetContext).bottom;
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetTitle(
-                '新建待办',
-                subtitle: '将直接追加到 ${todos.fileName}',
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: '待办内容',
-                  hintText: '例如 买护手霜、周末复盘…',
-                  prefixIcon: Icon(LucideIcons.listTodo, size: 18),
-                ),
-                onSubmitted: (_) async {
-                  if (ctrl.text.trim().isEmpty) return;
-                  await todos.add(ctrl.text);
-                  if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-                },
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () async {
-                  if (ctrl.text.trim().isEmpty) return;
-                  await todos.add(ctrl.text);
-                  if (sheetContext.mounted) {
-                    Navigator.of(sheetContext).pop();
-                    AppSnackbar.success(sheetContext, '已写入 ${todos.fileName}');
-                  }
-                },
-                icon: const Icon(LucideIcons.check, size: 18),
-                label: const Text('添加到 Markdown'),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    builder: (sheetContext) => const _QuickMarkdownTodoSheet(),
   );
-  ctrl.dispose();
+}
+
+class _QuickMarkdownTodoSheet extends StatefulWidget {
+  const _QuickMarkdownTodoSheet();
+
+  @override
+  State<_QuickMarkdownTodoSheet> createState() =>
+      _QuickMarkdownTodoSheetState();
+}
+
+class _QuickMarkdownTodoSheetState extends State<_QuickMarkdownTodoSheet> {
+  final _ctrl = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final text = _ctrl.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _saving = true);
+    final todos = context.read<MarkdownTodosController>();
+    final ok = await todos.add(text);
+    if (!mounted) return;
+    if (ok) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      messenger?.showSnackBar(
+        SnackBar(content: Text('已写入 ${todos.fileName}')),
+      );
+    } else {
+      setState(() => _saving = false);
+      AppSnackbar.error(context, todos.error ?? '写入待办失败');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todos = context.watch<MarkdownTodosController>();
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetTitle(
+              '新建待办',
+              subtitle: '将直接追加到 ${todos.fileName}',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              enabled: !_saving,
+              decoration: const InputDecoration(
+                labelText: '待办内容',
+                hintText: '例如 买护手霜、周末复盘…',
+                prefixIcon: Icon(LucideIcons.listTodo, size: 18),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _saving ? null : _submit,
+              icon: const Icon(LucideIcons.check, size: 18),
+              label: const Text('添加到 Markdown'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class TodosPage extends StatefulWidget {
@@ -586,7 +618,7 @@ class _TrackedItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = AppClock.today();
     final urgency = item.urgency(now);
     final days = item.daysRemaining(now);
     final statusColor = switch (urgency) {

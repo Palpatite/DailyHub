@@ -703,6 +703,9 @@ class HabitsController extends ChangeNotifier {
       for (final id in _habits.keys.toList()) {
         await _notifications.cancelFor(id);
       }
+      for (final item in LocalStore.readItems()) {
+        await _notifications.cancelItem(item.id);
+      }
       await LocalStore.wipeContent();
       _habits.clear();
     }

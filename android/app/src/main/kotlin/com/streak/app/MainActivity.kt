@@ -2,6 +2,7 @@ package com.streak.app
 
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -21,6 +23,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var safChannel: MethodChannel? = null
     private var pendingSafResult: MethodChannel.Result? = null
+    private val safExecutor = Executors.newSingleThreadExecutor()
     private var focusChannel: MethodChannel? = null
     private var wasNight: Boolean? = null
 
@@ -94,8 +97,13 @@ class MainActivity : FlutterFragmentActivity() {
                                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
                             )
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_PICK_MD)
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQ_PICK_MD)
+                        } catch (e: ActivityNotFoundException) {
+                            pendingSafResult = null
+                            result.error("NO_PICKER", e.message, null)
+                        }
                     }
                     "createMarkdownFile" -> {
                         pendingSafResult?.success(null)
@@ -111,8 +119,13 @@ class MainActivity : FlutterFragmentActivity() {
                                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
                             )
                         }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, REQ_CREATE_MD)
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQ_CREATE_MD)
+                        } catch (e: ActivityNotFoundException) {
+                            pendingSafResult = null
+                            result.error("NO_PICKER", e.message, null)
+                        }
                     }
                     "readText" -> {
                         val uriStr = call.argument<String>("uri")
@@ -120,13 +133,17 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("INVALID_URI", "URI is empty", null)
                             return@setMethodCallHandler
                         }
-                        try {
-                            val text = contentResolver.openInputStream(Uri.parse(uriStr))?.use {
-                                it.readBytes().toString(StandardCharsets.UTF_8)
-                            } ?: ""
-                            result.success(text)
-                        } catch (e: Exception) {
-                            result.error("READ_FAILED", e.message, null)
+                        safExecutor.execute {
+                            try {
+                                val stream = contentResolver.openInputStream(Uri.parse(uriStr))
+                                    ?: throw IllegalStateException("Unable to open input stream")
+                                val text = stream.use {
+                                    it.readBytes().toString(StandardCharsets.UTF_8)
+                                }
+                                runOnUiThread { result.success(text) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("READ_FAILED", e.message, null) }
+                            }
                         }
                     }
                     "writeText" -> {
@@ -136,14 +153,28 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("INVALID_URI", "URI is empty", null)
                             return@setMethodCallHandler
                         }
-                        try {
-                            contentResolver.openOutputStream(Uri.parse(uriStr), "wt")?.use {
-                                it.write(content.toByteArray(StandardCharsets.UTF_8))
-                                it.flush()
-                            } ?: throw IllegalStateException("Unable to open output stream")
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("WRITE_FAILED", e.message, null)
+                        safExecutor.execute {
+                            try {
+                                val uri = Uri.parse(uriStr)
+                                val bytes = content.toByteArray(StandardCharsets.UTF_8)
+                                val stream = try {
+                                    contentResolver.openOutputStream(uri, "rwt")
+                                } catch (_: Exception) {
+                                    null
+                                } ?: try {
+                                    contentResolver.openOutputStream(uri, "wt")
+                                } catch (_: Exception) {
+                                    null
+                                } ?: contentResolver.openOutputStream(uri, "w")
+                                    ?: throw IllegalStateException("Unable to open output stream")
+                                stream.use {
+                                    it.write(bytes)
+                                    it.flush()
+                                }
+                                runOnUiThread { result.success(true) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("WRITE_FAILED", e.message, null) }
+                            }
                         }
                     }
                     else -> result.notImplemented()
@@ -162,12 +193,25 @@ class MainActivity : FlutterFragmentActivity() {
                 return
             }
             val uri = data.data!!
-            try {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            val grantedFlags = data.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                contentResolver.takePersistableUriPermission(uri, flags)
-            } catch (_: SecurityException) {
-                // Some providers grant temporary read/write; continue cleanly.
+            )
+            if (grantedFlags != 0) {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, grantedFlags)
+                } catch (_: SecurityException) {
+                    // Fallback: attempt read-only persistence if write wasn't persistable.
+                    if ((grantedFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                        try {
+                            contentResolver.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                            )
+                        } catch (_: SecurityException) {
+                        }
+                    }
+                }
             }
             callback?.success(mapOf("uri" to uri.toString(), "name" to queryDisplayName(uri)))
             return
@@ -190,6 +234,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         if (live === this) live = null
+        pendingSafResult?.success(null)
+        pendingSafResult = null
+        safChannel?.setMethodCallHandler(null)
+        safExecutor.shutdownNow()
         FocusBridge.detach(focusChannel)
         SoundBridge.detach()
         super.onDestroy()

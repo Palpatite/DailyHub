@@ -140,7 +140,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.streak.app.UPDATE_WIDGET" />
+                <action android:name="com.yangzhiyu.dailyhub.UPDATE_WIDGET" />
                 <action android:name="es.antonborri.home_widget.action.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
@@ -234,7 +234,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="streak" />
+                <data android:scheme="dailyhub" />
             </intent-filter>
         </activity>
 

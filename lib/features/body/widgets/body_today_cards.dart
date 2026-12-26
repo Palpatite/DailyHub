@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
@@ -82,7 +83,7 @@ class _WeightTodayCard extends StatelessWidget {
   final VoidCallback onQuickAdd;
 
   List<WeightEntry> _scopedEntries(DateTime now) {
-    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
     final start = switch (mode) {
       HeatmapMode.week || HeatmapMode.mini =>
         DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6)),
@@ -104,7 +105,7 @@ class _WeightTodayCard extends StatelessWidget {
     final accent = scheme.primary;
     final latest = controller.latest;
     final delta = controller.deltaFromPrevious;
-    final scoped = _scopedEntries(DateTime.now());
+    final scoped = _scopedEntries(AppClock.now());
 
     return Card(
       margin: EdgeInsets.zero,
@@ -301,7 +302,7 @@ class _MealTodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final accent = scheme.secondary;
-    final now = DateTime.now();
+    final now = AppClock.now();
     final todayMeals = controller.entriesOnDay(now);
     final latest = todayMeals.isNotEmpty
         ? todayMeals.first
@@ -396,7 +397,7 @@ class _MiniMealStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = DateTime(now.year, now.month, now.day);
     final emptyColor =
         context.colors.surfaceContainerHighest.withValues(alpha: 0.7);

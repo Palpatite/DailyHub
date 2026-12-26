@@ -180,8 +180,8 @@ void main() {
 
     test('item notification id is positive and in disjoint namespace', () {
       final id = NotificationService.itemNotificationId('med-123');
-      expect(id, greaterThanOrEqualTo(500000000));
-      expect(id, lessThan(600000000));
+      expect(id, greaterThanOrEqualTo(1500000000));
+      expect(id, lessThan(1600000000));
     });
   });
 

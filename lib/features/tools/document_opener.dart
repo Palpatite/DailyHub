@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:streak/core/routing/app_navigator.dart';
@@ -13,8 +15,9 @@ class DocumentOpener {
     try {
       final result = await FilePicker.platform.pickFiles(
         dialogTitle: '选择 PDF 或 Markdown 文件',
-        type: FileType.custom,
-        allowedExtensions: const ['pdf', 'md', 'markdown'],
+        type: Platform.isAndroid ? FileType.any : FileType.custom,
+        allowedExtensions:
+            Platform.isAndroid ? null : const ['pdf', 'md', 'markdown'],
       );
       final file = result?.files.singleOrNull;
       final path = file?.path;

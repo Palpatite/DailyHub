@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
@@ -89,8 +90,19 @@ class _MealSheetState extends State<_MealSheet> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
+      final root = await appDataDir();
+      final mealsDir = Directory('${root.path}/meals');
+      if (!mealsDir.existsSync()) mealsDir.createSync(recursive: true);
+      final dot = picked.path.lastIndexOf('.');
+      final ext = dot > 0 && dot > picked.path.length - 6
+          ? picked.path.substring(dot)
+          : '.jpg';
+      final dest =
+          '${mealsDir.path}/meal_${DateTime.now().millisecondsSinceEpoch}$ext';
+      await File(picked.path).copy(dest);
+      if (!mounted) return;
       setState(() {
-        _photoPath = picked.path;
+        _photoPath = dest;
         _error = null;
       });
     } catch (_) {

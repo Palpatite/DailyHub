@@ -31,7 +31,9 @@ class MarkdownTodosController extends ChangeNotifier {
   String _rawContent = '';
   List<MarkdownTodoItem> _items = const [];
   bool _loading = false;
+  bool _binding = false;
   String? _error;
+  Future<void> _writeChain = Future<void>.value();
 
   bool get isBound => _uri.isNotEmpty;
   String get uri => _uri;
@@ -40,35 +42,68 @@ class MarkdownTodosController extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _writeChain = _writeChain.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, s) {
+        completer.completeError(e, s);
+      }
+    });
+    return completer.future;
+  }
+
   Future<bool> bindFile({bool createNew = false}) async {
+    _binding = true;
     try {
       final picked = createNew
           ? await _storage.createMarkdownFile()
           : await _storage.pickMarkdownFile();
       if (picked == null) return false;
+      final content = await _storage.readText(picked.uri);
       _uri = picked.uri;
       _fileName = picked.name;
+      _rawContent = content;
+      _items = MarkdownTodoParser.parse(content);
+      _error = null;
       if (_persistHandle) {
         await LocalStore.writeSetting(_uriKey, _uri);
         await LocalStore.writeSetting(_nameKey, _fileName);
       }
-      await reload();
+      notifyListeners();
       return true;
     } catch (e) {
       _error = '绑定文件失败：$e';
       notifyListeners();
       return false;
+    } finally {
+      _binding = false;
     }
   }
 
-  Future<void> bindDirectPath(String path) async {
-    _uri = path;
-    _fileName = path.split(RegExp(r'[\\/]')).last;
-    if (_persistHandle) {
-      await LocalStore.writeSetting(_uriKey, _uri);
-      await LocalStore.writeSetting(_nameKey, _fileName);
+  Future<bool> bindDirectPath(String path) async {
+    _binding = true;
+    try {
+      final content = await _storage.readText(path);
+      _uri = path;
+      _fileName = path.split(RegExp(r'[\\/]')).last;
+      _rawContent = content;
+      _items = MarkdownTodoParser.parse(content);
+      _error = null;
+      if (_persistHandle) {
+        await LocalStore.writeSetting(_uriKey, _uri);
+        await LocalStore.writeSetting(_nameKey, _fileName);
+      }
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = '读取待办文件失败：$e';
+      notifyListeners();
+      return false;
+    } finally {
+      _binding = false;
     }
-    await reload();
   }
 
   Future<void> unbind() async {
@@ -85,7 +120,7 @@ class MarkdownTodosController extends ChangeNotifier {
   }
 
   Future<void> reload() async {
-    if (!isBound) return;
+    if (!isBound || _binding) return;
     _loading = true;
     _error = null;
     notifyListeners();
@@ -101,50 +136,73 @@ class MarkdownTodosController extends ChangeNotifier {
     }
   }
 
-  Future<void> add(String text) async {
-    if (!isBound || text.trim().isEmpty) return;
-    try {
-      // Read latest content first to minimize clobbering external edits.
-      final current = await _storage.readText(_uri);
-      final updated = MarkdownTodoParser.appendTodo(current, text);
-      await _storage.writeText(_uri, updated);
-      _rawContent = updated;
-      _items = MarkdownTodoParser.parse(updated);
-      _error = null;
-      notifyListeners();
-    } catch (e) {
-      _error = '写入待办失败：$e';
-      notifyListeners();
-    }
-  }
+  Future<bool> add(String text) => _serialized(() async {
+        if (!isBound || text.trim().isEmpty) return false;
+        try {
+          final current = await _storage.readText(_uri);
+          final updated = MarkdownTodoParser.appendTodo(current, text);
+          await _storage.writeText(_uri, updated);
+          _rawContent = updated;
+          _items = MarkdownTodoParser.parse(updated);
+          _error = null;
+          notifyListeners();
+          return true;
+        } catch (e) {
+          _error = '写入待办失败：$e';
+          notifyListeners();
+          return false;
+        }
+      });
 
-  Future<void> toggle(MarkdownTodoItem item) async {
-    if (!isBound) return;
-    try {
-      final updated = MarkdownTodoParser.toggleLine(_rawContent, item.lineIndex);
-      await _storage.writeText(_uri, updated);
-      _rawContent = updated;
-      _items = MarkdownTodoParser.parse(updated);
-      _error = null;
-      notifyListeners();
-    } catch (e) {
-      _error = '更新待办状态失败：$e';
-      notifyListeners();
-    }
-  }
+  Future<bool> toggle(MarkdownTodoItem item) => _serialized(() async {
+        if (!isBound) return false;
+        try {
+          final current = await _storage.readText(_uri);
+          final idx = MarkdownTodoParser.findMatchingLineIndex(current, item);
+          if (idx == null) {
+            _rawContent = current;
+            _items = MarkdownTodoParser.parse(current);
+            _error = '原文件已被外部修改，已自动刷新列表';
+            notifyListeners();
+            return false;
+          }
+          final updated = MarkdownTodoParser.toggleLine(current, idx);
+          await _storage.writeText(_uri, updated);
+          _rawContent = updated;
+          _items = MarkdownTodoParser.parse(updated);
+          _error = null;
+          notifyListeners();
+          return true;
+        } catch (e) {
+          _error = '更新待办状态失败：$e';
+          notifyListeners();
+          return false;
+        }
+      });
 
-  Future<void> delete(MarkdownTodoItem item) async {
-    if (!isBound) return;
-    try {
-      final updated = MarkdownTodoParser.deleteLine(_rawContent, item.lineIndex);
-      await _storage.writeText(_uri, updated);
-      _rawContent = updated;
-      _items = MarkdownTodoParser.parse(updated);
-      _error = null;
-      notifyListeners();
-    } catch (e) {
-      _error = '删除待办失败：$e';
-      notifyListeners();
-    }
-  }
+  Future<bool> delete(MarkdownTodoItem item) => _serialized(() async {
+        if (!isBound) return false;
+        try {
+          final current = await _storage.readText(_uri);
+          final idx = MarkdownTodoParser.findMatchingLineIndex(current, item);
+          if (idx == null) {
+            _rawContent = current;
+            _items = MarkdownTodoParser.parse(current);
+            _error = '原文件已被外部修改，已自动刷新列表';
+            notifyListeners();
+            return false;
+          }
+          final updated = MarkdownTodoParser.deleteLine(current, idx);
+          await _storage.writeText(_uri, updated);
+          _rawContent = updated;
+          _items = MarkdownTodoParser.parse(updated);
+          _error = null;
+          notifyListeners();
+          return true;
+        } catch (e) {
+          _error = '删除待办失败：$e';
+          notifyListeners();
+          return false;
+        }
+      });
 }

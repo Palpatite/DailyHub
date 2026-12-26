@@ -14,6 +14,9 @@ class DataLocation {
     'focus',
     'todos',
     'todo_tags',
+    'weights',
+    'meals',
+    'items',
   ];
 
   static const folders = [
@@ -25,6 +28,7 @@ class DataLocation {
     'alerts',
     'backups',
     'widget_icons',
+    'meals',
   ];
 
   static const _fileName = 'data-location.json';

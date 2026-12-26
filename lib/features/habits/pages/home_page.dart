@@ -878,7 +878,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                       const Duration(milliseconds: 300));
                   controller.reload();
                 },
-                child: _section == _TodaySection.body
+                child: classic && _section == _TodaySection.body
                     ? ListView(
                         padding: context.pagePadding(
                           16,

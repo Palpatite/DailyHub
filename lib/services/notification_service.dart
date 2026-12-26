@@ -44,9 +44,10 @@ class NotificationService {
   static const _itemChannelId = 'daily_hub_items_expiry';
   static const _itemChannelName = 'Item Expiry Reminders';
   static const _itemPayload = 'item:';
+  static const windowsToastGuid = 'a7f3c812-4e9d-4b61-92c5-3d81e06f2b49';
 
   static int itemNotificationId(String itemId) =>
-      500000000 + (itemId.hashCode.abs() % 100000000);
+      1500000000 + (itemId.hashCode.abs() % 100000000);
 
   static String get windowsAppId =>
       isPortable ? 'com.yangzhiyu.dailyhub.portable' : 'com.yangzhiyu.dailyhub';
@@ -162,6 +163,10 @@ class NotificationService {
       }
       return;
     }
+    if (id.startsWith(_itemPayload)) {
+      openFromPayload(id);
+      return;
+    }
     if (NotificationActions.handles(actionId)) {
       NotificationActions.apply(actionId!, id, input, response.id)
           .then((_) => onHabitsChanged?.call());
@@ -173,6 +178,8 @@ class NotificationService {
   static void openFromPayload(String payload) {
     if (payload.startsWith(_todoPayload)) {
       onOpenTodos?.call(payload.substring(_todoPayload.length));
+    } else if (payload.startsWith(_itemPayload)) {
+      onOpenTodos?.call();
     } else {
       onOpenHabit?.call(payload);
     }
@@ -215,7 +222,7 @@ class NotificationService {
     final windows = WindowsInitializationSettings(
       appName: 'DailyHub',
       appUserModelId: windowsAppId,
-      guid: 'cfb32a7d-9c06-495b-8afa-df8829d33edc',
+      guid: windowsToastGuid,
       iconPath: [
         File(Platform.resolvedExecutable).parent.path,
         'data',
