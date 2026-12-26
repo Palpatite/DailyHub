@@ -18,7 +18,8 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.streak.app"
     compileSdk = 36
-    ndkVersion = flutter.ndkVersion
+    buildToolsVersion = "36.1.0"
+    ndkVersion = "30.0.14904198"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -31,7 +32,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.streak.app"
+        applicationId = "com.yangzhiyu.dailyhub"
         minSdk = 28
         targetSdk = 36
         versionCode = flutter.versionCode

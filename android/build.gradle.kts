@@ -1,5 +1,7 @@
 buildscript {
     repositories {
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
     }
@@ -14,6 +16,8 @@ plugins {
 
 allprojects {
     repositories {
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
     }
@@ -35,11 +39,22 @@ subprojects {
 
 subprojects {
     val alignJvm: Project.() -> Unit = {
-        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)
-            ?.compileOptions {
+        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.apply {
+            compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_11
                 targetCompatibility = JavaVersion.VERSION_11
             }
+            if (project.name != "app") {
+                buildToolsVersion = "36.1.0"
+                ndkVersion = "30.0.14904198"
+                try {
+                    val cmake = externalNativeBuild.cmake
+                    if (cmake.path != null) {
+                        cmake.version = "4.1.2"
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
         tasks.withType<JavaCompile>().configureEach {
             sourceCompatibility = "11"; targetCompatibility = "11"
         }

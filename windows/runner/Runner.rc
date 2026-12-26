@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "InlitX" "\0"
-            VALUE "FileDescription", "Streak" "\0"
+            VALUE "CompanyName", "DailyHub" "\0"
+            VALUE "FileDescription", "DailyHub" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "Streak" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 InlitX. Licensed under the GNU GPL v3." "\0"
-            VALUE "OriginalFilename", "Streak.exe" "\0"
-            VALUE "ProductName", "Streak" "\0"
+            VALUE "InternalName", "DailyHub" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 InlitX / DailyHub. Licensed under the GNU GPL v3." "\0"
+            VALUE "OriginalFilename", "DailyHub.exe" "\0"
+            VALUE "ProductName", "DailyHub" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

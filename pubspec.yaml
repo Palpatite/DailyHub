@@ -13,19 +13,21 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  archive: ^3.6.1
+  archive: ^4.0.9
   crypto: ^3.0.7
   ffi: ^2.2.0
   file_picker: ^10.3.7
   fl_chart: ^0.69.2
   flutter_colorpicker: ^1.1.0
   flutter_local_notifications: ^19.5.0
+  flutter_markdown_plus: ^1.0.5
   flutter_timezone: ^5.0.1
   hive_ce_flutter: ^2.3.3
   home_widget: ^0.8.1
   image_picker: ^1.1.2
   intl: ^0.20.2
   path_provider: ^2.1.5
+  pdfrx: ^3.0.0
   lucide_icons_flutter: ^3.1.6
   package_info_plus: ^9.0.0
   permission_handler: ^12.0.1

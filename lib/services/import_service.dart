@@ -287,8 +287,8 @@ class ImportService {
     }
     final files = <String, List<int>>{};
     for (final f in archive.files) {
-      final content = f.isFile ? f.content : null;
-      if (content is List<int>) {
+      final content = f.isFile ? f.readBytes() : null;
+      if (content != null) {
         files[f.name.replaceAll('\\', '/')] = content;
       }
     }
@@ -431,8 +431,8 @@ class ImportService {
     }
     final files = <String, List<int>>{};
     for (final f in archive.files) {
-      final content = f.isFile ? f.content : null;
-      if (content is List<int>) files[f.name.replaceAll('\\', '/')] = content;
+      final content = f.isFile ? f.readBytes() : null;
+      if (content != null) files[f.name.replaceAll('\\', '/')] = content;
     }
     final metadata = _entry(files, 'metadata.txt');
     final habitsCsv = _entry(files, 'habits.csv');

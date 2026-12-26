@@ -801,42 +801,11 @@ List<Widget> _preferenceTiles(BuildContext context) {
           onChanged: settings.setNotesEnabled,
         ),
         _Toggle(
-          icon: LucideIcons.listChecks,
-          title: context.l10n.todos,
-          subtitle: context.l10n.todos_enable_sub,
-          value: settings.todosEnabled,
-          onChanged: settings.setTodosEnabled,
-        ),
-        if (settings.todosEnabled)
-          ExpressTile(
-            icon: LucideIcons.stickyNote,
-            title: context.l10n.todo_style,
-            subtitle: context.l10n.todo_style_sub,
-            value: SettingsActions.todoStyles(context)[
-                settings.todoPapers ? 1 : 0],
-            onTap: () => SettingsActions.pickTodoStyle(context),
-          ),
-        if (settings.todosEnabled)
-          _Toggle(
-            icon: LucideIcons.wandSparkles,
-            title: context.l10n.smart_titles,
-            subtitle: context.l10n.smart_titles_sub,
-            value: settings.smartTitles,
-            onChanged: settings.setSmartTitles,
-          ),
-        _Toggle(
           icon: LucideIcons.sofa,
           title: context.l10n.gamification_beta,
           subtitle: context.l10n.island_enable_sub,
           value: settings.islandEnabled,
           onChanged: settings.setIslandEnabled,
-        ),
-        ExpressTile(
-          icon: LucideIcons.calendarClock,
-          title: context.l10n.plan_day,
-          subtitle: context.l10n.plan_day_sub,
-          value: SettingsActions.planOptions(context)[settings.planChoice],
-          onTap: () => SettingsActions.pickPlan(context),
         ),
         _Toggle(
           icon: LucideIcons.moveHorizontal,

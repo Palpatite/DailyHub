@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:streak/core/database/data_location.dart';
 
-const appDataFolder = 'Streak';
+const appDataFolder = 'daily_hub_streak';
 
 bool get isMobile => Platform.isAndroid || Platform.isIOS;
 
@@ -45,13 +45,20 @@ Future<Directory> _resolveDataDir() async {
   if (isMobile) return getApplicationDocumentsDirectory().timeout(wait);
 
   final support = await getApplicationSupportDirectory().timeout(wait);
+  final isolated = Directory('${support.path}/$appDataFolder');
   final chosen = await DataLocation.resolve(support);
   if (chosen != null) return chosen;
-  if (Platform.isLinux || Platform.isMacOS) return support;
+  if (Platform.isLinux || Platform.isMacOS) {
+    if (!isolated.existsSync()) isolated.createSync(recursive: true);
+    return isolated;
+  }
 
   final fallback = File('${support.path}/.documents-unavailable');
   final used = File('${support.path}/.documents-used');
-  if (fallback.existsSync() || DataLocation.holdsData(support)) return support;
+  if (fallback.existsSync() || DataLocation.holdsData(isolated)) {
+    if (!isolated.existsSync()) isolated.createSync(recursive: true);
+    return isolated;
+  }
 
   final documents = await _documentsFolder(wait);
   if (documents != null &&
@@ -62,10 +69,11 @@ Future<Directory> _resolveDataDir() async {
   }
   if (used.existsSync()) {
     throw FileSystemException(
-      'Your Streak data lives in Documents\\$appDataFolder, which Windows is not letting the app open right now',
+      'Your DailyHub data lives in Documents\\$appDataFolder, which Windows is not letting the app open right now',
     );
   }
-  return support;
+  if (!isolated.existsSync()) isolated.createSync(recursive: true);
+  return isolated;
 }
 
 Future<Directory?> _documentsFolder(Duration wait) async {

@@ -164,28 +164,38 @@ class BackupArchive {
   static Future<String?> _unpack(String path, String dataDir) async {
     final input = InputFileStream(path);
     final placed = <String, String>{};
-    ZipFile? json;
+    ArchiveFile? jsonFile;
     try {
-      for (final header in ZipDirectory.read(input).fileHeaders) {
-        final file = header.file!;
-        final name = file.filename.replaceAll(r'\', '/');
+      final archive = ZipDecoder().decodeStream(input);
+      for (final file in archive.files) {
+        final name = file.name.replaceAll(r'\', '/');
         if (name == backupJsonName) {
-          json = file;
+          jsonFile = file;
           continue;
         }
-        if (name.endsWith('/') || !name.startsWith('$_files/')) continue;
+        if (!file.isFile || name.endsWith('/') || !name.startsWith('$_files/')) {
+          continue;
+        }
         final inside = name.substring(_files.length + 1);
         if (inside.split('/').any((part) => part.isEmpty || part == '..')) {
           continue;
         }
-        final dest =
-            _freeSpot(File('$dataDir/$inside'), file.uncompressedSize ?? -1);
+        final dest = _freeSpot(File('$dataDir/$inside'), file.size);
         dest.parent.createSync(recursive: true);
-        if (!dest.existsSync()) _extract(file, dest.path);
+        if (!dest.existsSync()) {
+          final output = OutputFileStream(dest.path);
+          try {
+            file.writeContent(output);
+          } finally {
+            output.closeSync();
+          }
+        }
         placed[name] = dest.path;
       }
-      if (json == null) return null;
-      final raw = utf8.decode(json.content, allowMalformed: true);
+      if (jsonFile == null) return null;
+      final bytes = jsonFile.readBytes();
+      if (bytes == null) return null;
+      final raw = utf8.decode(bytes, allowMalformed: true);
       Object? swap(Object? value) => switch (value) {
             Map() => {
                 for (final entry in value.entries)
@@ -199,23 +209,6 @@ class BackupArchive {
       return jsonEncode(swap(jsonDecode(raw)));
     } finally {
       input.closeSync();
-    }
-  }
-
-  static void _extract(ZipFile file, String path) {
-    final output = OutputFileStream(path);
-    try {
-      final raw = file.rawContent!;
-      switch (file.compressionMethod) {
-        case ZipFile.zipCompressionStore:
-          output.writeInputStream(raw);
-        case ZipFile.zipCompressionDeflate:
-          Inflate.stream(raw, output);
-        default:
-          output.writeBytes(file.content);
-      }
-    } finally {
-      output.closeSync();
     }
   }
 

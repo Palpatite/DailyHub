@@ -27,7 +27,6 @@ import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/data/habit.dart';
-import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
@@ -60,7 +59,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-enum _Tab { today, todos, plan, stats, settings }
+enum _Tab { today, todos, stats, settings }
 
 final _paneTab = ValueNotifier(_Tab.today);
 
@@ -359,8 +358,7 @@ class _HomeShellState extends State<HomeShell>
     final express = settings.isExpressStyle;
     final tabs = [
       _Tab.today,
-      if (settings.todosEnabled) _Tab.todos,
-      if (settings.planningEnabled) _Tab.plan,
+      _Tab.todos,
       _Tab.stats,
       _Tab.settings,
     ];
@@ -480,7 +478,6 @@ Widget _framed(BuildContext context, _Tab tab) =>
 Widget _pageOf(_Tab tab) => switch (tab) {
       _Tab.today => const HomePage(),
       _Tab.todos => const TodosPage(),
-      _Tab.plan => const DayTimelinePage(),
       _Tab.stats => const StatisticsPage(),
       _Tab.settings => const SettingsPage(),
     };
@@ -488,15 +485,13 @@ Widget _pageOf(_Tab tab) => switch (tab) {
 IconData _iconOf(_Tab tab) => switch (tab) {
       _Tab.today => LucideIcons.house,
       _Tab.todos => LucideIcons.listChecks,
-      _Tab.plan => LucideIcons.calendarClock,
       _Tab.stats => LucideIcons.chartColumn,
       _Tab.settings => LucideIcons.settings,
     };
 
 String _labelOf(BuildContext context, _Tab tab) => switch (tab) {
       _Tab.today => context.l10n.today,
-      _Tab.todos => context.l10n.todos,
-      _Tab.plan => context.l10n.plan_tab,
+      _Tab.todos => '随记',
       _Tab.stats => context.l10n.stats,
       _Tab.settings => context.l10n.settings,
     };

@@ -97,10 +97,9 @@ Date,Meditate,Exercise
 
     test('parses a zipped CSV export', () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
-            'Habits.csv', 0, _b('Position,Name\n1,Meditate\n2,Exercise\n')))
-        ..addFile(ArchiveFile(
-            'Checkmarks.csv', checkmarks.length, _b(checkmarks)));
+        ..addFile(ArchiveFile.bytes(
+            'Habits.csv', _b('Position,Name\n1,Meditate\n2,Exercise\n')))
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b(checkmarks)));
       final zipped = ZipEncoder().encode(archive)!;
 
       final o = ImportService.parseBytes(zipped, fileName: 'Loop Habits.zip');
@@ -132,15 +131,14 @@ Date,Meditate,Exercise
 
     test('imports habits from Habits.csv even with zero history', () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
+        ..addFile(ArchiveFile.bytes(
             'Habits.csv',
-            0,
             _b('Position,Name,Type,Color\n'
                 '001,Cgf,YES_NO,#1976D2\n'
                 '002,Fggg,NUMERICAL,#E53935\n')))
-        ..addFile(ArchiveFile('Checkmarks.csv', 0, _b('Date,Cgf,Fggg,\n')))
-        ..addFile(ArchiveFile(
-            '001 Cgf/Checkmarks.csv', 0, _b('Date,Value,Notes\n')));
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b('Date,Cgf,Fggg,\n')))
+        ..addFile(ArchiveFile.bytes(
+            '001 Cgf/Checkmarks.csv', _b('Date,Value,Notes\n')));
       final zipped = ZipEncoder().encode(archive)!;
 
       final o = ImportService.parseBytes(zipped, fileName: 'loop.zip');
@@ -153,10 +151,10 @@ Date,Meditate,Exercise
 
     test('attaches per-habit Checkmarks when the matrix is empty', () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
-            'Habits.csv', 0, _b('Position,Name\n001,Cgf\n')))
-        ..addFile(ArchiveFile('Checkmarks.csv', 0, _b('Date,Cgf,\n')))
-        ..addFile(ArchiveFile('001 Cgf/Checkmarks.csv', 0,
+        ..addFile(ArchiveFile.bytes(
+            'Habits.csv', _b('Position,Name\n001,Cgf\n')))
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b('Date,Cgf,\n')))
+        ..addFile(ArchiveFile.bytes('001 Cgf/Checkmarks.csv',
             _b('Date,Value,Notes\n2024-01-01,2,\n2024-01-02,2,\n')));
       final zipped = ZipEncoder().encode(archive)!;
       final o = ImportService.parseBytes(zipped, fileName: 'loop.zip');
@@ -165,12 +163,11 @@ Date,Meditate,Exercise
 
     test('a NUMERICAL habit imports as measurable with its target', () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
+        ..addFile(ArchiveFile.bytes(
             'Habits.csv',
-            0,
             _b('Position,Name,Type,Unit,Target Type,Target Value\n'
                 '001,Water,NUMERICAL,glasses,AT_LEAST,8\n')))
-        ..addFile(ArchiveFile('Checkmarks.csv', 0, _b('Date,Water\n'
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b('Date,Water\n'
             '2024-03-01,8000\n2024-03-02,3000\n')));
       final zipped = ZipEncoder().encode(archive)!;
       final o = ImportService.parseBytes(zipped, fileName: 'loop.zip');
@@ -185,16 +182,15 @@ Date,Meditate,Exercise
     test('reads the current export: named values, thousandths and archived',
         () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
+        ..addFile(ArchiveFile.bytes(
             'Habits.csv',
-            0,
             _b('Position,Name,Type,Question,Description,FrequencyNumerator,'
                 'FrequencyDenominator,Color,Unit,Target Type,Target Value,'
                 'Archived?\n'
                 '001,Read,YES_NO,,,1,1,#1976D2,,,,false\n'
                 '002,Walk,NUMERICAL,,,1,1,#E53935,km,AT_LEAST,2.5,false\n'
                 '003,Old,YES_NO,,,1,1,#43A047,,,,true\n')))
-        ..addFile(ArchiveFile('Checkmarks.csv', 0, _b('Date,Read,Walk,Old,\n'
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b('Date,Read,Walk,Old,\n'
             '2024-03-03,YES_MANUAL,2750,UNKNOWN,\n'
             '2024-03-02,YES_AUTO,1250,YES_MANUAL,\n'
             '2024-03-01,SKIP,-1,NO,\n')));
@@ -217,9 +213,8 @@ Date,Meditate,Exercise
 
     test('brings frequency, question, notes and comma decimals', () {
       final archive = Archive()
-        ..addFile(ArchiveFile(
+        ..addFile(ArchiveFile.bytes(
             'Habits.csv',
-            0,
             _b('Position,Name,Type,Question,Description,FrequencyNumerator,'
                 'FrequencyDenominator,Color,Unit,Target Type,Target Value,'
                 'Archived?\n'
@@ -227,10 +222,10 @@ Date,Meditate,Exercise
                 '002,Water,NUMERICAL,,,1,1,#E53935,l,AT_LEAST,"1,5",false\n'
                 '003,Bills,YES_NO,,,1,30,#43A047,,,,false\n'
                 '004,Plants,YES_NO,,,1,3,#43A047,,,,false\n')))
-        ..addFile(ArchiveFile('001 Gym/Checkmarks.csv', 0,
+        ..addFile(ArchiveFile.bytes('001 Gym/Checkmarks.csv',
             _b('Date,Value,Notes\n2024-03-02,YES_MANUAL,"Heavy day\nnew PR"\n'
                 '2024-03-01,YES_AUTO,\n')))
-        ..addFile(ArchiveFile('Checkmarks.csv', 0,
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv',
             _b('Date,Gym,Water,Bills,Plants,\n'
                 '2024-03-02,YES_MANUAL,1500,NO,NO,\n'
                 '2024-03-01,YES_MANUAL,0,NO,YES_MANUAL,\n')));
@@ -258,10 +253,9 @@ Date,Meditate,Exercise
 
     test('without Habits.csv the top-level Checkmarks.csv is used', () {
       final archive = Archive()
-        ..addFile(ArchiveFile('001 Meditate/Checkmarks.csv', 0,
+        ..addFile(ArchiveFile.bytes('001 Meditate/Checkmarks.csv',
             _b('Date,Meditate\n2024-01-01,2\n')))
-        ..addFile(
-            ArchiveFile('Checkmarks.csv', checkmarks.length, _b(checkmarks)));
+        ..addFile(ArchiveFile.bytes('Checkmarks.csv', _b(checkmarks)));
       final zipped = ZipEncoder().encode(archive)!;
       final o = ImportService.parseBytes(zipped, fileName: 'loop.zip');
       expect(o.habits.length, 2);
