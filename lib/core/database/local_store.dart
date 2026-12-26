@@ -3,14 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:streak/core/database/data_location.dart';
 import 'package:streak/core/utils/app_dirs.dart';
+import 'package:streak/features/body/data/meal_entry.dart';
+import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
+import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
 
@@ -24,6 +27,9 @@ class LocalStore {
   static const _focusBox = 'focus';
   static const _todosBox = 'todos';
   static const _todoTagsBox = 'todo_tags';
+  static const _weightsBox = 'weights';
+  static const _mealsBox = 'meals';
+  static const _itemsBox = 'items';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
   static const _clearedKey = 'syncCleared';
@@ -39,6 +45,9 @@ class LocalStore {
   static late Box _focus;
   static late Box _todos;
   static late Box _todoTags;
+  static late Box _weights;
+  static late Box _meals;
+  static late Box _items;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -199,8 +208,32 @@ class LocalStore {
     _todos = await Hive.openBox(_todosBox);
     _todosStamp = _stampOf(_todos);
     _todoTags = await Hive.openBox(_todoTagsBox);
+    _weights = await Hive.openBox(_weightsBox);
+    _meals = await Hive.openBox(_mealsBox);
+    _items = await Hive.openBox(_itemsBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
+  }
+
+  @visibleForTesting
+  static Future<void> initForTest(String dirPath) async {
+    Hive.init(dirPath);
+    _habits = await Hive.openBox(_habitsBox);
+    _habitsStamp = _stampOf(_habits);
+    _settings = await Hive.openBox(_settingsBox);
+    _changes = null;
+    _deleted = null;
+    _cleared = null;
+    _days = null;
+    _categories = await Hive.openBox(_categoriesBox);
+    _notes = await Hive.openBox(_notesBox);
+    _focus = await Hive.openBox(_focusBox);
+    _todos = await Hive.openBox(_todosBox);
+    _todosStamp = _stampOf(_todos);
+    _todoTags = await Hive.openBox(_todoTagsBox);
+    _weights = await Hive.openBox(_weightsBox);
+    _meals = await Hive.openBox(_mealsBox);
+    _items = await Hive.openBox(_itemsBox);
   }
 
   static Future<void> _followMove(String from) async {
@@ -213,6 +246,9 @@ class LocalStore {
       _focus,
       _todos,
       _todoTags,
+      _weights,
+      _meals,
+      _items,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -522,6 +558,57 @@ class LocalStore {
     await _removed(gone);
   }
 
+  static List<WeightEntry> readWeights() {
+    final result = <WeightEntry>[];
+    for (final raw in _weights.values) {
+      try {
+        result.add(WeightEntry.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable weight entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writeWeight(WeightEntry entry) async {
+    await _weights.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
+  static List<MealEntry> readMeals() {
+    final result = <MealEntry>[];
+    for (final raw in _meals.values) {
+      try {
+        result.add(MealEntry.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable meal entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writeMeal(MealEntry entry) async {
+    await _meals.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
+  static List<TrackedItem> readItems() {
+    final result = <TrackedItem>[];
+    for (final raw in _items.values) {
+      try {
+        result.add(TrackedItem.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable tracked item: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writeItem(TrackedItem item) async {
+    await _items.put(item.id, item.toMap());
+    await _touch([item.id]);
+  }
+
   static Future<void> wipeContent() async {
     await _habits.clear();
     await _notes.clear();
@@ -529,6 +616,9 @@ class LocalStore {
     await _todos.clear();
     await _todoTags.clear();
     await _categories.clear();
+    await _weights.clear();
+    await _meals.clear();
+    await _items.clear();
   }
 
   static Future<void> wipeEverything() async {
@@ -538,6 +628,9 @@ class LocalStore {
     await _todos.clear();
     await _todoTags.clear();
     await _categories.clear();
+    await _weights.clear();
+    await _meals.clear();
+    await _items.clear();
     await _settings.clear();
     _changes = null;
     _deleted = null;

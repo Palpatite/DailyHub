@@ -725,6 +725,9 @@ class HabitsController extends ChangeNotifier {
     final focus = known(LocalStore.readFocusSessions(), (f) => f.id);
     final todos = known(LocalStore.readTodos(), (t) => t.id);
     final tags = known(LocalStore.readTodoTags(), (t) => t.id);
+    final weights = known(LocalStore.readWeights(), (w) => w.id);
+    final meals = known(LocalStore.readMeals(), (m) => m.id);
+    final items = known(LocalStore.readItems(), (i) => i.id);
     for (final category in data.categories) {
       if (categories.contains(category.id)) continue;
       replace
@@ -742,6 +745,15 @@ class HabitsController extends ChangeNotifier {
     }
     for (final tag in data.todoTags) {
       if (!tags.contains(tag.id)) await LocalStore.writeTodoTag(tag);
+    }
+    for (final weight in data.weights) {
+      if (!weights.contains(weight.id)) await LocalStore.writeWeight(weight);
+    }
+    for (final meal in data.meals) {
+      if (!meals.contains(meal.id)) await LocalStore.writeMeal(meal);
+    }
+    for (final item in data.items) {
+      if (!items.contains(item.id)) await LocalStore.writeItem(item);
     }
     if (replace) {
       for (final entry in data.settings.entries) {

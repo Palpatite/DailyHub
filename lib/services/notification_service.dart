@@ -18,6 +18,7 @@ import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/data/reminder.dart';
 import 'package:streak/features/habits/data/streak_milestones.dart';
 import 'package:streak/features/habits/data/todo_credit.dart';
+import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/services/reminder_schedule.dart';
 import 'package:streak/l10n/app_localizations.dart';
@@ -40,8 +41,15 @@ class NotificationService {
   late final _inApp = InAppNotifications(_plugin);
   static const _channelId = 'habit_reminders';
   static const _channelName = 'Habit Reminders';
+  static const _itemChannelId = 'daily_hub_items_expiry';
+  static const _itemChannelName = 'Item Expiry Reminders';
+  static const _itemPayload = 'item:';
+
+  static int itemNotificationId(String itemId) =>
+      500000000 + (itemId.hashCode.abs() % 100000000);
+
   static String get windowsAppId =>
-      isPortable ? 'com.streak.app.portable' : 'com.streak.app';
+      isPortable ? 'com.yangzhiyu.dailyhub.portable' : 'com.yangzhiyu.dailyhub';
 
   static const actionDone = 'habit_done';
   static const actionSnooze = 'habit_snooze';
@@ -205,7 +213,7 @@ class NotificationService {
       notificationCategories: _categories(await localizations()),
     );
     final windows = WindowsInitializationSettings(
-      appName: 'Streak',
+      appName: 'DailyHub',
       appUserModelId: windowsAppId,
       guid: 'cfb32a7d-9c06-495b-8afa-df8829d33edc',
       iconPath: [
@@ -245,15 +253,20 @@ class NotificationService {
     if (!launchedByAction && !launchedToMute) pendingHabitId = launchId;
 
     if (Platform.isAndroid) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(const AndroidNotificationChannel(
-            _channelId,
-            _channelName,
-            description: 'Reminders to keep your streaks alive',
-            importance: Importance.max,
-          ));
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await androidImpl?.createNotificationChannel(const AndroidNotificationChannel(
+        _channelId,
+        _channelName,
+        description: 'Reminders to keep your streaks alive',
+        importance: Importance.max,
+      ));
+      await androidImpl?.createNotificationChannel(const AndroidNotificationChannel(
+        _itemChannelId,
+        _itemChannelName,
+        description: 'Medicine expiry and electronics warranty reminders',
+        importance: Importance.high,
+      ));
     }
 
     if (isPortable) await _plugin.cancelAll();
@@ -1161,13 +1174,69 @@ class NotificationService {
     await _cancelExcept(habitId, const {});
   }
 
+  Future<void> scheduleItem(TrackedItem item) async {
+    try {
+      if (!_ready) await initialize();
+      final id = itemNotificationId(item.id);
+      await _cancel(id);
+      if (!item.isActive) return;
+
+      final when = item.reminderDateTime();
+      final now = DateTime.now();
+      if (!when.isAfter(now)) return;
+
+      final eff = item.effectiveExpiryDate;
+      final dateStr =
+          '${eff.year}-${eff.month.toString().padLeft(2, '0')}-${eff.day.toString().padLeft(2, '0')}';
+      final title = item.category == ItemCategory.medicine
+          ? '药品临期提醒：${item.name}'
+          : '过保提醒：${item.name}';
+      final body = '将于 $dateStr 到期（提前 ${item.remindDaysBefore} 天提醒）';
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _itemChannelId,
+          _itemChannelName,
+          channelDescription: 'Medicine expiry and electronics warranty reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: 'ic_stat_notify',
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        windows: Platform.isWindows
+            ? WindowsNotificationDetails(audio: _windowsSound)
+            : null,
+      );
+      await _zonedSchedule(
+        id,
+        title,
+        body,
+        tz.TZDateTime.from(when, tz.local),
+        details,
+        payload: '$_itemPayload${item.id}',
+      );
+    } catch (e) {
+      debugPrint('Scheduling item reminder ${item.id} failed: $e');
+    }
+  }
+
+  Future<void> cancelItem(String itemId) async {
+    try {
+      if (!_ready) await initialize();
+      await _cancel(itemNotificationId(itemId));
+    } catch (e) {
+      debugPrint('Cancelling item reminder $itemId failed: $e');
+    }
+  }
+
   Future<void> cancelOrphans(Set<String> liveHabitIds) async {
     if (!_ready) await initialize();
     final orphans = <int>[];
     for (final n in await _pending()) {
       final payload = n.payload;
       if (payload == null || payload.isEmpty) continue;
-      if (payload.startsWith(_todoPayload)) continue;
+      if (payload.startsWith(_todoPayload) || payload.startsWith(_itemPayload)) {
+        continue;
+      }
       if (!liveHabitIds.contains(payload)) orphans.add(n.id);
     }
     await _cancelMany(orphans);

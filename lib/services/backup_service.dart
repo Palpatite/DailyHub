@@ -4,13 +4,16 @@ import 'dart:isolate';
 import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:streak/core/database/local_store.dart';
+import 'package:streak/features/body/data/meal_entry.dart';
+import 'package:streak/features/body/data/weight_entry.dart';
+import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/services/backup_archive.dart';
 import 'package:streak/services/import_service.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
@@ -34,6 +37,9 @@ class BackupData {
     required this.todos,
     required this.todoTags,
     required this.categories,
+    this.weights = const [],
+    this.meals = const [],
+    this.items = const [],
     required this.skipped,
     this.exportedAt,
     this.settings = const {},
@@ -50,6 +56,9 @@ class BackupData {
   final List<Todo> todos;
   final List<TodoTag> todoTags;
   final List<Category> categories;
+  final List<WeightEntry> weights;
+  final List<MealEntry> meals;
+  final List<TrackedItem> items;
   final int skipped;
   final DateTime? exportedAt;
   final Map<String, Object?> settings;
@@ -60,11 +69,21 @@ class BackupData {
   final Map<String, int> days;
 
   bool get isEmpty =>
-      habits.isEmpty && notes.isEmpty && focus.isEmpty && todos.isEmpty;
+      habits.isEmpty &&
+      notes.isEmpty &&
+      focus.isEmpty &&
+      todos.isEmpty &&
+      weights.isEmpty &&
+      meals.isEmpty &&
+      items.isEmpty;
 }
 
 class BackupService {
   const BackupService._();
+
+  @visibleForTesting
+  static Map<String, Object?> buildPayloadForTest(List<Habit> habits) =>
+      _payload(habits);
 
   static Map<String, Object?> _payload(List<Habit> habits) => {
         'app': 'streak',
@@ -83,6 +102,9 @@ class BackupService {
             LocalStore.readFocusSessions().map((f) => f.toMap()).toList(),
         'todos': LocalStore.readTodos().map((t) => t.toMap()).toList(),
         'todoTags': LocalStore.readTodoTags().map((t) => t.toMap()).toList(),
+        'weights': LocalStore.readWeights().map((w) => w.toMap()).toList(),
+        'meals': LocalStore.readMeals().map((m) => m.toMap()).toList(),
+        'items': LocalStore.readItems().map((i) => i.toMap()).toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -113,7 +135,10 @@ class BackupService {
       habits.isNotEmpty ||
       LocalStore.readNotes().isNotEmpty ||
       LocalStore.readTodos().isNotEmpty ||
-      LocalStore.readFocusSessions().isNotEmpty;
+      LocalStore.readFocusSessions().isNotEmpty ||
+      LocalStore.readWeights().isNotEmpty ||
+      LocalStore.readMeals().isNotEmpty ||
+      LocalStore.readItems().isNotEmpty;
 
   static Future<void> safetyCopy() async {
     try {
@@ -401,6 +426,9 @@ class BackupService {
       todos: collect(root['todos'], Todo.fromMap),
       todoTags: collect(root['todoTags'], TodoTag.fromMap),
       categories: collect(root['categories'], Category.fromMap),
+      weights: collect(root['weights'], WeightEntry.fromMap),
+      meals: collect(root['meals'], MealEntry.fromMap),
+      items: collect(root['items'], TrackedItem.fromMap),
       skipped: skipped,
       exportedAt: DateTime.tryParse((root['exportedAt'] ?? '') as String),
       settings: root['settings'] is Map
