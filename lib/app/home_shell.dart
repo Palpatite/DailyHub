@@ -35,6 +35,7 @@ import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
+import 'package:streak/features/sync/state/sync_controller.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
@@ -103,6 +104,7 @@ class _HomeShellState extends State<HomeShell>
   Timer? _nextDay;
   DateTime? _leftAt;
   bool _replayDue = false;
+  SyncController? _syncController;
 
   static const _awayForReplay = Duration(minutes: 5);
 
@@ -147,6 +149,18 @@ class _HomeShellState extends State<HomeShell>
       },
       save: () => settings.runAutoBackup(force: true, archive: false),
     );
+    final sync = context.read<SyncController>();
+    _syncController = sync;
+    sync.onAfterSync = () {
+      if (mounted) unawaited(SettingsActions.reloadAll(context));
+    };
+    LocalStore.addChangeListener(_onLocalChanged);
+    sync.syncOnStartIfEnabled();
+  }
+
+  void _onLocalChanged() {
+    if (!mounted) return;
+    _syncController?.notifyLocalChange();
   }
 
   void _announceChances() {
@@ -188,6 +202,8 @@ class _HomeShellState extends State<HomeShell>
   @override
   void dispose() {
     _nextDay?.cancel();
+    LocalStore.removeChangeListener(_onLocalChanged);
+    _syncController?.onAfterSync = null;
     AutoSync.stop();
     _swap.dispose();
     _compact.dispose();

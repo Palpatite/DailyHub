@@ -24,6 +24,7 @@ import 'package:streak/features/settings/pages/quotes_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/settings/widgets/settings_rows.dart';
+import 'package:streak/features/sync/widgets/s3_sync_card.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
 import 'package:streak/features/settings/widgets/color_theme_sheet.dart';
 import 'package:streak/features/settings/widgets/settings_sheets.dart';
@@ -133,14 +134,12 @@ class _ClassicSection extends StatelessWidget {
     required this.label,
     required this.children,
     this.lead,
-    this.after,
   });
 
   final String title;
   final String label;
   final List<Widget> children;
   final Widget? lead;
-  final Widget? after;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +152,6 @@ class _ClassicSection extends StatelessWidget {
           if (lead != null) Entrance(index: 1, child: lead!),
           if (lead != null) const SizedBox(height: 12),
           Entrance(index: 1, child: Card(child: Column(children: children))),
-          if (after != null) Entrance(index: 2, child: after!),
         ],
       )),
     );
@@ -855,6 +853,7 @@ class _ClassicDataPage extends StatelessWidget {
     return _ClassicSection(
       title: context.l10n.data,
       label: context.l10n.data_sub,
+      lead: const S3SyncCard(),
       children: [
         NavRow(
           icon: LucideIcons.upload,

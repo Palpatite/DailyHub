@@ -56,6 +56,22 @@ class LocalStore {
   static bool get isWriting => _writing > 0;
 
   static void Function()? onChanged;
+  static final Set<void Function()> _changeListeners = {};
+
+  static void addChangeListener(void Function() listener) {
+    _changeListeners.add(listener);
+  }
+
+  static void removeChangeListener(void Function() listener) {
+    _changeListeners.remove(listener);
+  }
+
+  static void _notifyChanged() {
+    onChanged?.call();
+    for (final listener in List<void Function()>.of(_changeListeners)) {
+      listener();
+    }
+  }
   static Map<String, int>? _changes;
   static Map<String, int>? _deleted;
   static Map<String, int>? _cleared;
@@ -86,7 +102,9 @@ class LocalStore {
 
   static int? clearedAt(String id) => cleared[id];
 
-  static bool get _tracking => setting('autoBackupFolder', '').isNotEmpty;
+  static bool get _tracking =>
+      setting('autoBackupFolder', '').isNotEmpty ||
+      (settingMap('dailyhubS3Config')['endpoint'] as String? ?? '').isNotEmpty;
 
   static bool get _quiet => Zone.current[_quietZone] == true;
 
@@ -142,7 +160,7 @@ class LocalStore {
       await _settings.put(_changesKey, Map<String, int>.of(changes));
       if (revived) await _settings.put(_deletedKey, Map<String, int>.of(deleted));
     }
-    onChanged?.call();
+    _notifyChanged();
   }
 
   static Future<void> _removed(Iterable<String> ids) async {
@@ -156,7 +174,7 @@ class LocalStore {
       await _settings.put(_deletedKey, Map<String, int>.of(deleted));
       await _settings.put(_changesKey, Map<String, int>.of(changes));
     }
-    onChanged?.call();
+    _notifyChanged();
   }
 
   static Future<T> quietly<T>(Future<T> Function() action) =>

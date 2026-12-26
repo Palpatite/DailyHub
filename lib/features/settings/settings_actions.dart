@@ -157,7 +157,9 @@ class SettingsActions {
     context.read<RoomController>().reload();
     context.read<WeightController>().reload();
     context.read<MealsController>().reload();
-    context.read<ItemsController>().reload();
+    final items = context.read<ItemsController>();
+    items.reload();
+    await items.syncAllNotifications();
     await HomeWidgetService.sync(habits.asMap);
   }
 

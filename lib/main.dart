@@ -33,6 +33,7 @@ import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
+import 'package:streak/features/sync/state/sync_controller.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todo_tags_controller.dart';
@@ -207,6 +208,7 @@ void _run() {
           },
         ),
         ChangeNotifierProvider(create: (_) => MarkdownTodosController()),
+        ChangeNotifierProvider(create: (_) => SyncController()),
         ChangeNotifierProvider(
           create: (context) {
             final controller = HabitsController();

@@ -22,6 +22,7 @@ const backupSettingKeys = {
   'currency',
   'customTheme',
   'customQuotes',
+  'dailyCalorieGoal',
   'deskIsland',
   'minimizeToTray',
   'streakAlerts',
