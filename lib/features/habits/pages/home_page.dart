@@ -24,13 +24,17 @@ import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
 import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/widgets/celebration_overlay.dart';
+import 'package:streak/features/body/pages/meal_details_page.dart';
+import 'package:streak/features/body/pages/weight_details_page.dart';
+import 'package:streak/features/body/widgets/body_today_cards.dart';
+import 'package:streak/features/body/widgets/meal_sheet.dart';
+import 'package:streak/features/body/widgets/weight_sheet.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
-import 'package:streak/features/habits/pages/all_notes_page.dart';
-import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
 import 'package:streak/features/habits/pages/note_editor_page.dart';
+import 'package:streak/features/items/widgets/item_sheet.dart';
 import 'package:streak/features/focus/widgets/focus_pill.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/widgets/category_editor_sheet.dart';
@@ -70,9 +74,14 @@ import 'package:streak/core/extensions/color_extensions.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
+  static Future<void> Function(BuildContext context)? onOpenDocument;
+  static Future<void> Function(BuildContext context)? onQuickAddTodo;
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
+
+enum _TodaySection { habits, body }
 
 const _sinkDelay = Duration(milliseconds: 2500);
 
@@ -99,6 +108,8 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
   String? _category;
   String _search = '';
   late HeatmapMode _mode;
+  _TodaySection _section = _TodaySection.habits;
+  BodySectionFilter _bodyFilter = BodySectionFilter.all;
   bool _reordering = false;
 
   final Map<String, bool> _frozen = {};
@@ -391,7 +402,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     final express = settings.isExpressStyle;
     final wide = hasSideRail(context);
     final railed = minimal && wide;
-    final bigText = MediaQuery.textScalerOf(context).scale(14) > 20;
     final classic = !minimal && !express;
     final shortcuts = <String, MorphMenuItem>{
       if (settings.focusEnabled)
@@ -400,24 +410,16 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           label: context.l10n.focus,
           onTap: () => openFocus(context),
         ),
-      if (settings.planningEnabled)
-        'plan': (
-          icon: LucideIcons.calendarClock,
-          label: context.l10n.day_timeline,
-          onTap: () => AppNavigator.push(const DayTimelinePage()),
-        ),
-      if (settings.notesEnabled)
-        'notes': (
-          icon: LucideIcons.notebookPen,
-          label: context.l10n.notes_all,
-          onTap: () => AppNavigator.push(const AllNotesPage()),
-        ),
-      if (settings.todosEnabled)
-        'todos': (
-          icon: LucideIcons.listChecks,
-          label: context.l10n.todos,
-          onTap: () => AppNavigator.push(const TodosPage()),
-        ),
+      'docs': (
+        icon: LucideIcons.fileText,
+        label: '打开文档',
+        onTap: _openDocument,
+      ),
+      'todos': (
+        icon: LucideIcons.listChecks,
+        label: '随记',
+        onTap: () => AppNavigator.push(const TodosPage()),
+      ),
       'stats': (
         icon: LucideIcons.chartColumn,
         label: context.l10n.stats,
@@ -524,14 +526,12 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
               ]
             : classic && !_reordering
             ? [
-                if (settings.notesEnabled) ...[
-                  GlassIconButton(
-                    icon: LucideIcons.notebookPen,
-                    tooltip: context.l10n.notes_all,
-                    onTap: () => AppNavigator.push(const AllNotesPage()),
-                  ),
-                  const SizedBox(width: 8),
-                ],
+                GlassIconButton(
+                  icon: LucideIcons.fileText,
+                  tooltip: '打开 PDF / Markdown',
+                  onTap: _openDocument,
+                ),
+                const SizedBox(width: 8),
                 GlassIconButton(
                   icon: settings.compactCards
                       ? LucideIcons.chevronsUpDown
@@ -544,52 +544,21 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                 const SizedBox(width: 8),
                 const FocusPill(glass: true),
                 const SizedBox(width: 8),
-                if (bigText)
-                  GlassIconButton(
-                    icon: LucideIcons.plus,
-                    tooltip: context.l10n.add_habit,
-                    onTap: _openNewHabit,
-                  )
-                else
-                  GlassPill(
-                    tint: context.colors.primary,
-                    onTap: _openNewHabit,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.plus,
-                          size: 16,
-                          color: context.colors.onPrimary,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          context.l10n.new_label,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: context.colors.onPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                MorphMenu(
+                  icon: LucideIcons.plus,
+                  tooltip: context.l10n.new_label,
+                  style: _classicAddMenuStyle(context),
+                  items: _addMenuItems(),
+                ),
                 const SizedBox(width: 16),
               ]
             : [
-          if (minimal && !railed && !_reordering && settings.planningEnabled)
+          if (!_reordering)
             IconButton(
-              tooltip: context.l10n.day_timeline,
-              icon: const Icon(LucideIcons.calendarClock, size: 22),
+              tooltip: '打开 PDF / Markdown',
+              icon: const Icon(LucideIcons.fileText, size: 21),
               visualDensity: VisualDensity.compact,
-              onPressed: () => AppNavigator.push(const DayTimelinePage()),
-            ),
-          if (!_reordering && settings.notesEnabled)
-            IconButton(
-              tooltip: context.l10n.notes_all,
-              icon: const Icon(LucideIcons.notebookPen, size: 21),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => AppNavigator.push(const AllNotesPage()),
+              onPressed: _openDocument,
             ),
           if (!minimal && !_reordering)
             IconButton(
@@ -607,9 +576,9 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
             ),
           if (!_reordering)
             FocusPill(compact: minimal || express),
-          if (minimal && !railed && !_reordering && settings.todosEnabled)
+          if (minimal && !railed && !_reordering)
             IconButton(
-              tooltip: context.l10n.todos,
+              tooltip: '随记',
               icon: const Icon(LucideIcons.listChecks, size: 22),
               onPressed: () => AppNavigator.push(const TodosPage()),
             ),
@@ -633,36 +602,11 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                   )
                 : express
                     ? const SizedBox.shrink()
-                    : minimal || bigText
-                    ? IconButton(
-                        onPressed: _openNewHabit,
-                        icon: Icon(
-                          LucideIcons.circlePlus,
-                          size: 26,
-                          color: context.colors.onSurface,
-                        ),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _openNewHabit,
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: Text(
-                          context.l10n.new_label,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
+                    : MorphMenu(
+                        icon: LucideIcons.plus,
+                        tooltip: context.l10n.new_label,
+                        style: _classicAddMenuStyle(context),
+                        items: _addMenuItems(),
                       ),
           ),
         ],
@@ -678,8 +622,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
             },
             child: Consumer<HabitsController>(
             builder: (context, controller, _) {
-              if (controller.isEmpty) return const _EmptyState();
-
               final all = controller.habits;
               final today = AppClock.now();
               final active = all
@@ -813,28 +755,43 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                                     if (settings.cardActivity &&
                                         settings.viewSwitcher) ...[
                                       SizedBox(
-                                        width: 380,
+                                        width: 320,
                                         child: _ViewSelector(
                                           mode: _mode,
                                           onChanged: _changeMode,
                                         ),
                                       ),
-                                      const SizedBox(width: 16),
+                                      const SizedBox(width: 12),
                                     ],
-                                    Expanded(
-                                      child: _CategoryBar(
-                                        categories: categories,
-                                        selected: _category,
-                                        onSelected: _pickCategory,
-                                        filtered: todayFiltered(settings) ||
-                                            _search.isNotEmpty,
-                                        onFilter: openFilter,
+                                    SizedBox(
+                                      width: 240,
+                                      child: _TodaySectionSelector(
+                                        section: _section,
+                                        onChanged: (s) =>
+                                            setState(() => _section = s),
                                       ),
                                     ),
                                   ],
                                 ),
+                                const SizedBox(height: 12),
+                                if (_section == _TodaySection.habits)
+                                  _CategoryBar(
+                                    categories: categories,
+                                    selected: _category,
+                                    onSelected: _pickCategory,
+                                    filtered: todayFiltered(settings) ||
+                                        _search.isNotEmpty,
+                                    onFilter: openFilter,
+                                  )
+                                else
+                                  _BodyFilterBar(
+                                    selected: _bodyFilter,
+                                    onSelected: (f) =>
+                                        setState(() => _bodyFilter = f),
+                                  ),
                                 const SizedBox(height: 16),
-                                if (allDone) const TodayAllDone(),
+                                if (_section == _TodaySection.habits && allDone)
+                                  const TodayAllDone(),
                               ],
                             ),
                       narrow: Column(
@@ -850,18 +807,35 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                           SizedBox(height: settings.showTodayProgress ? 20 : 6),
                           _ViewSelector(mode: _mode, onChanged: _changeMode),
                         ],
-                        if (!minimal || categories.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _CategoryBar(
-                            categories: categories,
-                            selected: _category,
-                            onSelected: _pickCategory,
-                            filtered: todayFiltered(settings) || _search.isNotEmpty,
-                            onFilter: minimal ? null : openFilter,
+                        if (!minimal) ...[
+                          const SizedBox(height: 10),
+                          _TodaySectionSelector(
+                            section: _section,
+                            onChanged: (s) => setState(() => _section = s),
                           ),
                         ],
-                        const SizedBox(height: 14),
-                        if (allDone) const TodayAllDone(),
+                        if (_section == _TodaySection.habits) ...[
+                          if (!minimal || categories.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _CategoryBar(
+                              categories: categories,
+                              selected: _category,
+                              onSelected: _pickCategory,
+                              filtered: todayFiltered(settings) ||
+                                  _search.isNotEmpty,
+                              onFilter: minimal ? null : openFilter,
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          if (allDone) const TodayAllDone(),
+                        ] else ...[
+                          const SizedBox(height: 14),
+                          _BodyFilterBar(
+                            selected: _bodyFilter,
+                            onSelected: (f) => setState(() => _bodyFilter = f),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                       ],
                     ),
                     );
@@ -903,7 +877,46 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                       const Duration(milliseconds: 300));
                   controller.reload();
                 },
-                child: express
+                child: _section == _TodaySection.body
+                    ? ListView(
+                        padding: context.pagePadding(
+                          16,
+                          classic ? MediaQuery.paddingOf(context).top + 8 : 8,
+                          16,
+                          104,
+                        ),
+                        children: [
+                          headed,
+                          BodyTodayCards(
+                            mode: _mode,
+                            filter: _bodyFilter,
+                            compact: settings.compactCards,
+                            onOpenWeightDetails: () => AppNavigator.push(
+                              WeightDetailsPage(initialMode: _mode),
+                            ),
+                            onOpenMealDetails: () => AppNavigator.push(
+                              const MealDetailsPage(),
+                            ),
+                            onQuickAddWeight: () => showWeightSheet(context),
+                            onQuickAddMeal: () => showMealSheet(context),
+                          ),
+                        ],
+                      )
+                    : controller.isEmpty
+                    ? ListView(
+                        padding: context.pagePadding(
+                          16,
+                          classic ? MediaQuery.paddingOf(context).top + 8 : 8,
+                          16,
+                          104,
+                        ),
+                        children: [
+                          headed,
+                          const SizedBox(height: 24),
+                          const _EmptyState(),
+                        ],
+                      )
+                    : express
                     ? ExpressHabitList(
                         habits: visible,
                         mode: _mode,
@@ -987,6 +1000,66 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           ),
         ],
       ),
+    );
+  }
+
+  void _openDocument() {
+    final handler = HomePage.onOpenDocument;
+    if (handler != null) {
+      handler(context);
+    } else {
+      AppSnackbar.info(context, '文档查看器将在接入后可用');
+    }
+  }
+
+  void _openQuickTodo() {
+    final handler = HomePage.onQuickAddTodo;
+    if (handler != null) {
+      handler(context);
+    } else {
+      AppSnackbar.info(context, '请先在【随记】页绑定本地 Markdown 待办文件');
+    }
+  }
+
+  List<MorphMenuItem> _addMenuItems() => [
+        (
+          icon: LucideIcons.sparkles,
+          label: '新建习惯',
+          onTap: _openNewHabit,
+        ),
+        (
+          icon: LucideIcons.packagePlus,
+          label: '新建物品',
+          onTap: () => showItemSheet(context),
+        ),
+        (
+          icon: LucideIcons.listTodo,
+          label: '新建待办',
+          onTap: _openQuickTodo,
+        ),
+        (
+          icon: LucideIcons.scale,
+          label: '记录体重',
+          onTap: () => showWeightSheet(context),
+        ),
+        (
+          icon: LucideIcons.utensils,
+          label: '记录饮食',
+          onTap: () => showMealSheet(context),
+        ),
+      ];
+
+  MorphMenuStyle _classicAddMenuStyle(BuildContext context) {
+    final scheme = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return MorphMenuStyle(
+      closed: scheme.primary.withValues(alpha: dark ? 0.24 : 0.14),
+      open: scheme.surfaceContainerHigh,
+      edge: scheme.primary.withValues(alpha: 0.28),
+      ink: scheme.onSurface,
+      tile: scheme.primary.withValues(alpha: 0.14),
+      barrier: Colors.black.withValues(alpha: dark ? 0.36 : 0.14),
+      blur: 14,
     );
   }
 
@@ -1270,6 +1343,127 @@ class _ViewSelector extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TodaySectionSelector extends StatelessWidget {
+  const _TodaySectionSelector({
+    required this.section,
+    required this.onChanged,
+  });
+
+  final _TodaySection section;
+  final ValueChanged<_TodaySection> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    const options = [
+      (_TodaySection.habits, '习惯'),
+      (_TodaySection.body, '身体数据'),
+    ];
+    final index = options.indexWhere((o) => o.$1 == section);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedAlign(
+              alignment: Alignment(index == 0 ? -1 : 1, 0),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              child: FractionallySizedBox(
+                widthFactor: 0.5,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: scheme.primary.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final (value, label) in options)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: value == section,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(value),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 220),
+                          style: DefaultTextStyle.of(context).style.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: value == section
+                                ? scheme.onPrimary
+                                : context.tokens.muted,
+                          ),
+                          child: Text(label, textAlign: TextAlign.center),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BodyFilterBar extends StatelessWidget {
+  const _BodyFilterBar({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final BodySectionFilter selected;
+  final ValueChanged<BodySectionFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _Chip(
+            label: '全部',
+            active: selected == BodySectionFilter.all,
+            onTap: () => onSelected(BodySectionFilter.all),
+          ),
+          _Chip(
+            label: '体重',
+            active: selected == BodySectionFilter.weight,
+            onTap: () => onSelected(BodySectionFilter.weight),
+          ),
+          _Chip(
+            label: '饮食',
+            active: selected == BodySectionFilter.meal,
+            onTap: () => onSelected(BodySectionFilter.meal),
           ),
         ],
       ),
