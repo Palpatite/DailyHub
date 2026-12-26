@@ -30,11 +30,16 @@ class SyncController extends ChangeNotifier {
   DateTime? _lastSyncAt;
   String? _lastMessage;
   Timer? _periodicTimer;
+  bool _disposed = false;
 
   S3Config get config => _config;
   SyncUiState get state => _state;
   DateTime? get lastSyncAt => _lastSyncAt;
   String? get lastMessage => _lastMessage;
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
 
   void _load() {
     final raw = LocalStore.readSetting<String>(_configKey, '');
@@ -56,7 +61,7 @@ class SyncController extends ChangeNotifier {
     _config = next;
     await LocalStore.writeSetting(_configKey, jsonEncode(next.toMap()));
     _restartTimer();
-    notifyListeners();
+    _safeNotify();
   }
 
   void _restartTimer() {
@@ -75,6 +80,9 @@ class SyncController extends ChangeNotifier {
   }
 
   Future<String?> testConnection(S3Config candidate) async {
+    if (!candidate.hasValidEndpoint) {
+      return 'Endpoint 必须以 http:// 或 https:// 开头';
+    }
     if (!candidate.isConfigured) return '请完整填写 Endpoint、Bucket 与密钥';
     final store = _storeFactory(candidate);
     try {
@@ -97,7 +105,7 @@ class SyncController extends ChangeNotifier {
 
     _state = SyncUiState.syncing;
     if (!silent) _lastMessage = '正在同步…';
-    notifyListeners();
+    _safeNotify();
 
     final store = _storeFactory(_config);
     final service = SyncService(store: store);
@@ -113,12 +121,19 @@ class SyncController extends ChangeNotifier {
           _lastSyncAt!.millisecondsSinceEpoch,
         );
         await onSynced?.call();
-      } else if (!result.succeeded) {
+      } else if (result.skipped) {
+        _state = SyncUiState.idle;
+      } else {
         _state = SyncUiState.error;
         _lastMessage = result.message;
       }
-      notifyListeners();
+      _safeNotify();
       return result;
+    } catch (e) {
+      _state = SyncUiState.error;
+      _lastMessage = '同步异常：$e';
+      _safeNotify();
+      return SyncResult(succeeded: false, message: _lastMessage!);
     } finally {
       if (store is HttpS3Client) store.close();
     }
@@ -126,6 +141,7 @@ class SyncController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _periodicTimer?.cancel();
     super.dispose();
   }

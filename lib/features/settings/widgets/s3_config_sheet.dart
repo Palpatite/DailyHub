@@ -93,7 +93,26 @@ class _S3ConfigSheetBodyState extends State<_S3ConfigSheetBody> {
   }
 
   Future<void> _save() async {
-    await context.read<SyncController>().saveConfig(_buildCandidate());
+    final candidate = _buildCandidate();
+    final anyFilled = candidate.endpoint.isNotEmpty ||
+        candidate.bucket.isNotEmpty ||
+        candidate.accessKeyId.isNotEmpty ||
+        candidate.secretAccessKey.isNotEmpty;
+    if (anyFilled && !candidate.hasValidEndpoint) {
+      setState(() {
+        _statusError = true;
+        _statusMsg = 'Endpoint 必须以 http:// 或 https:// 开头';
+      });
+      return;
+    }
+    if (anyFilled && !candidate.isConfigured) {
+      setState(() {
+        _statusError = true;
+        _statusMsg = '请完整填写 Endpoint、Bucket、Access Key 与 Secret Key';
+      });
+      return;
+    }
+    await context.read<SyncController>().saveConfig(candidate);
     if (mounted) Navigator.of(context).pop();
   }
 

@@ -143,4 +143,32 @@ void main() {
 
     controller.dispose();
   });
+
+  test('SyncService aborts on empty-body or corrupt remote snapshot without overwriting remote', () async {
+    final store = _FakeS3Store();
+    store.objects['snapshot.json'] = Uint8List(0);
+
+    final service = SyncService(store: store);
+    final res1 = await service.sync();
+    expect(res1.succeeded, isFalse);
+    expect(store.putCount, 0);
+
+    store.objects['snapshot.json'] = Uint8List.fromList(utf8.encode('[]'));
+    final res2 = await service.sync();
+    expect(res2.succeeded, isFalse);
+    expect(store.putCount, 0);
+  });
+
+  test('SyncService skips redundant PUT when local and remote snapshots are identical', () async {
+    final store = _FakeS3Store();
+    final service = SyncService(store: store);
+
+    final first = await service.sync();
+    expect(first.succeeded, isTrue);
+    expect(store.putCount, 1);
+
+    final second = await service.sync();
+    expect(second.succeeded, isTrue);
+    expect(store.putCount, 1);
+  });
 }

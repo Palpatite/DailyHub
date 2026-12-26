@@ -101,7 +101,7 @@ class S3Signer {
     for (final k in keys) {
       final values = List<String>.from(uri.queryParametersAll[k]!)..sort();
       for (final v in values) {
-        pairs.add('${Uri.encodeQueryComponent(k)}=${Uri.encodeQueryComponent(v)}');
+        pairs.add('${S3Config.encodeRfc3986(k)}=${S3Config.encodeRfc3986(v)}');
       }
     }
     return pairs.join('&');
