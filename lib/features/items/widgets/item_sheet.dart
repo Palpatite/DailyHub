@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -66,6 +67,10 @@ class _ItemSheetState extends State<_ItemSheet> {
   late bool _autoRenew;
   late String _currency;
   String? _nameError;
+  String? _cycleError;
+  String? _intervalError;
+  String? _paoError;
+  String? _remindError;
 
   @override
   void initState() {
@@ -211,11 +216,12 @@ class _ItemSheetState extends State<_ItemSheet> {
   }
 
   DateTime? get _previewEffectiveExpiry {
-    final pao = int.tryParse(_paoCtrl.text.trim());
+    final rawPao = int.tryParse(_paoCtrl.text.trim());
     if (_category == ItemCategory.medicine &&
         _openedDate != null &&
-        pao != null &&
-        pao > 0) {
+        rawPao != null &&
+        rawPao > 0) {
+      final pao = rawPao.clamp(1, 3650);
       final paoExp = DateTime(
         _openedDate!.year,
         _openedDate!.month,
@@ -229,21 +235,57 @@ class _ItemSheetState extends State<_ItemSheet> {
   }
 
   Future<void> _save() async {
+    String? nameErr;
+    String? cycleErr;
+    String? intervalErr;
+    String? paoErr;
+    String? remindErr;
+
     if (_nameCtrl.text.trim().isEmpty) {
-      setState(() => _nameError = '请输入名称');
+      nameErr = '请输入名称';
+    }
+    final rawPaoText = _paoCtrl.text.trim();
+    final rawPao = rawPaoText.isEmpty ? null : int.tryParse(rawPaoText);
+    if (_category == ItemCategory.medicine &&
+        rawPaoText.isNotEmpty &&
+        (rawPao == null || rawPao <= 0 || rawPao > 3650)) {
+      paoErr = '请输入 1~3650 天';
+    }
+    final rawCycle = int.tryParse(_cycleCtrl.text.trim());
+    if (_category == ItemCategory.consumable &&
+        (rawCycle == null || rawCycle <= 0 || rawCycle > 3650)) {
+      cycleErr = '请输入 1~3650 天';
+    }
+    final rawInterval = int.tryParse(_intervalCtrl.text.trim());
+    if (_category == ItemCategory.subscription &&
+        _billingMode == SubscriptionBillingMode.monthly &&
+        (rawInterval == null || rawInterval <= 0 || rawInterval > 120)) {
+      intervalErr = '请输入 1~120 月';
+    }
+    final rawRemind = int.tryParse(_remindCtrl.text.trim());
+    if (rawRemind == null || rawRemind < 0 || rawRemind > 3650) {
+      remindErr = '请输入 0~3650 天';
+    }
+
+    if (nameErr != null ||
+        cycleErr != null ||
+        intervalErr != null ||
+        paoErr != null ||
+        remindErr != null) {
+      setState(() {
+        _nameError = nameErr;
+        _cycleError = cycleErr;
+        _intervalError = intervalErr;
+        _paoError = paoErr;
+        _remindError = remindErr;
+      });
       return;
     }
-    final pao = int.tryParse(_paoCtrl.text.trim());
-    final cycle = int.tryParse(_cycleCtrl.text.trim());
-    final parsedRemind = int.tryParse(_remindCtrl.text.trim());
-    final remindDays =
-        (parsedRemind != null && parsedRemind >= 0 ? parsedRemind : _remindDays)
-            .clamp(0, 3650);
-    final parsedInterval = int.tryParse(_intervalCtrl.text.trim());
-    final intervalMonths = (parsedInterval != null && parsedInterval > 0
-            ? parsedInterval
-            : _billingIntervalMonths)
-        .clamp(1, 120);
+
+    final pao = rawPao?.clamp(1, 3650);
+    final cycle = rawCycle?.clamp(1, 3650);
+    final remindDays = rawRemind!.clamp(0, 3650);
+    final intervalMonths = (rawInterval ?? _billingIntervalMonths).clamp(1, 120);
     final rawPrice = double.tryParse(_priceCtrl.text.trim());
     final price =
         rawPrice != null && rawPrice.isFinite && rawPrice > 0 ? rawPrice : null;
@@ -433,8 +475,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                     child: TextField(
                       controller: _cycleCtrl,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
                         labelText: '自定义周期（天）',
+                        errorText: _cycleError,
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -442,17 +486,18 @@ class _ItemSheetState extends State<_ItemSheet> {
                       ),
                       onChanged: (v) {
                         final days = int.tryParse(v.trim());
-                        if (days != null && days > 0) {
-                          final clamped = days.clamp(1, 3650);
-                          final base = _lastRenewedDate ?? DateTime.now();
-                          setState(() {
+                        setState(() {
+                          _cycleError = null;
+                          if (days != null && days > 0) {
+                            final clamped = days.clamp(1, 3650);
+                            final base = _lastRenewedDate ?? DateTime.now();
                             _expiryDate = DateTime(
                               base.year,
                               base.month,
                               base.day + clamped,
                             );
-                          });
-                        }
+                          }
+                        });
                       },
                     ),
                   ),
@@ -544,10 +589,11 @@ class _ItemSheetState extends State<_ItemSheet> {
                     for (final (months, label) in _intervalPresets)
                       ChoiceChip(
                         label: Text(label, style: const TextStyle(fontSize: 12)),
-                        selected: _billingIntervalMonths == months,
+                        selected: int.tryParse(_intervalCtrl.text.trim()) == months,
                         onSelected: (_) => setState(() {
                           _billingIntervalMonths = months;
                           _intervalCtrl.text = '$months';
+                          _intervalError = null;
                           if (widget.editing == null) {
                             final now = DateTime.now();
                             _expiryDate = TrackedItem.addMonthsClamped(
@@ -564,8 +610,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                 TextField(
                   controller: _intervalCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(
                     labelText: '自定义循环月数',
+                    errorText: _intervalError,
                     isDense: true,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -573,9 +621,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                   ),
                   onChanged: (v) {
                     final m = int.tryParse(v.trim());
-                    if (m != null && m > 0) {
-                      final clamped = m.clamp(1, 120);
-                      setState(() {
+                    setState(() {
+                      _intervalError = null;
+                      if (m != null && m > 0) {
+                        final clamped = m.clamp(1, 120);
                         _billingIntervalMonths = clamped;
                         if (widget.editing == null) {
                           final now = DateTime.now();
@@ -584,8 +633,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                             clamped,
                           );
                         }
-                      });
-                    }
+                      }
+                    });
                   },
                 ),
               ],
@@ -770,9 +819,11 @@ class _ItemSheetState extends State<_ItemSheet> {
               TextField(
                 controller: _paoCtrl,
                 keyboardType: TextInputType.number,
-                onChanged: (_) => setState(() {}),
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() => _paoError = null),
                 decoration: InputDecoration(
                   labelText: '自定义开封可用天数（可选）',
+                  errorText: _paoError,
                   isDense: true,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -824,10 +875,11 @@ class _ItemSheetState extends State<_ItemSheet> {
                 for (final d in _leadPresets)
                   ChoiceChip(
                     label: Text('提前 $d 天', style: const TextStyle(fontSize: 12)),
-                    selected: _remindDays == d,
+                    selected: int.tryParse(_remindCtrl.text.trim()) == d,
                     onSelected: (_) => setState(() {
                       _remindDays = d;
                       _remindCtrl.text = '$d';
+                      _remindError = null;
                     }),
                     visualDensity: VisualDensity.compact,
                   ),
@@ -837,8 +889,10 @@ class _ItemSheetState extends State<_ItemSheet> {
             TextField(
               controller: _remindCtrl,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: '自定义提前提醒天数',
+                errorText: _remindError,
                 isDense: true,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -846,9 +900,12 @@ class _ItemSheetState extends State<_ItemSheet> {
               ),
               onChanged: (v) {
                 final parsed = int.tryParse(v.trim());
-                if (parsed != null && parsed >= 0) {
-                  setState(() => _remindDays = parsed.clamp(0, 3650));
-                }
+                setState(() {
+                  _remindError = null;
+                  if (parsed != null && parsed >= 0) {
+                    _remindDays = parsed.clamp(0, 3650);
+                  }
+                });
               },
             ),
             const SizedBox(height: 10),

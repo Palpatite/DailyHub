@@ -203,4 +203,59 @@ void main() {
     expect(find.text('Nike 跑鞋'), findsOneWidget);
     expect(find.text('公司'), findsNothing);
   });
+
+  testWidgets('AppSnackbar cleans up timer when host overlay disposes mid-toast', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(const Color(0xFF7C3AED), 0),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () => AppSnackbar.success(context, '瞬时提示'),
+              child: const Text('Go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Go'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('瞬时提示'), findsOneWidget);
+    // Replace tree immediately before 1.5s timer fires — must not leave pending timer or throw!
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('showAppDatePicker renders 6-row month (2026-08) without clipping day 31', (tester) async {
+    DateTime? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(const Color(0xFF7C3AED), 0),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                picked = await showAppDatePicker(
+                  context: context,
+                  initialDate: DateTime(2026, 8, 1),
+                  firstDate: DateTime(2020, 1, 1),
+                  lastDate: DateTime(2030, 12, 31),
+                );
+              },
+              child: const Text('Pick6'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Pick6'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('31'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(picked, DateTime(2026, 8, 31));
+    expect(tester.takeException(), isNull);
+  });
 }

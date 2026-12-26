@@ -15,8 +15,11 @@ class AppSnackbar {
   static void dismiss() {
     _dismissTimer?.cancel();
     _dismissTimer = null;
-    _activeEntry?.remove();
+    final entry = _activeEntry;
     _activeEntry = null;
+    if (entry != null && entry.mounted) {
+      entry.remove();
+    }
   }
 
   static void success(
@@ -74,7 +77,7 @@ class AppSnackbar {
     bool sticky = false,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
+    if (overlay == null || !overlay.mounted) return;
 
     dismiss();
 
@@ -116,6 +119,13 @@ class AppSnackbar {
         onDismiss: () {
           if (_activeEntry == entry) dismiss();
         },
+        onDisposed: () {
+          if (_activeEntry == entry) {
+            _dismissTimer?.cancel();
+            _dismissTimer = null;
+            _activeEntry = null;
+          }
+        },
       ),
     );
 
@@ -137,6 +147,7 @@ class _TopToastOverlay extends StatefulWidget {
     required this.icon,
     required this.sticky,
     required this.onDismiss,
+    required this.onDisposed,
     this.actionLabel,
     this.onAction,
     this.onTap,
@@ -147,6 +158,7 @@ class _TopToastOverlay extends StatefulWidget {
   final IconData icon;
   final bool sticky;
   final VoidCallback onDismiss;
+  final VoidCallback onDisposed;
   final String? actionLabel;
   final VoidCallback? onAction;
   final VoidCallback? onTap;
@@ -178,6 +190,7 @@ class _TopToastOverlayState extends State<_TopToastOverlay>
 
   @override
   void dispose() {
+    widget.onDisposed();
     _anim.dispose();
     super.dispose();
   }

@@ -150,7 +150,7 @@ class DailyOverviewWidget : GlanceAppWidget() {
                                 density,
                             )
                             Drawn(
-                                WidgetDraw.text(context, "药品与设备均状态良好", 10.5f, style.muted, 500, rightW - 22f),
+                                WidgetDraw.text(context, "物品与周期均状态良好", 10.5f, style.muted, 500, rightW - 22f),
                                 density,
                             )
                             Spacer(GlanceModifier.defaultWeight())

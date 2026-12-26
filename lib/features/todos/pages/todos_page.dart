@@ -59,11 +59,8 @@ class _QuickMarkdownTodoSheetState extends State<_QuickMarkdownTodoSheet> {
     final ok = await todos.add(text);
     if (!mounted) return;
     if (ok) {
-      final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
-      messenger?.showSnackBar(
-        SnackBar(content: Text('已写入 ${todos.fileName}')),
-      );
+      AppSnackbar.success(context, '已写入 ${todos.fileName}');
     } else {
       setState(() => _saving = false);
       AppSnackbar.error(context, todos.error ?? '写入待办失败');

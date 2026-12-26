@@ -144,10 +144,10 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       backgroundColor: scheme.surface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -171,12 +171,22 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
                     IconButton(
                       icon: const Icon(LucideIcons.chevronLeft, size: 18),
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => _stepMonth(-1),
+                      onPressed: _isMonthSelectable(
+                        DateTime(_viewYear, _viewMonth - 1, 1).year,
+                        DateTime(_viewYear, _viewMonth - 1, 1).month,
+                      )
+                          ? () => _stepMonth(-1)
+                          : null,
                     ),
                     IconButton(
                       icon: const Icon(LucideIcons.chevronRight, size: 18),
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => _stepMonth(1),
+                      onPressed: _isMonthSelectable(
+                        DateTime(_viewYear, _viewMonth + 1, 1).year,
+                        DateTime(_viewYear, _viewMonth + 1, 1).month,
+                      )
+                          ? () => _stepMonth(1)
+                          : null,
                     ),
                   ],
                 ],
@@ -184,7 +194,7 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
               const SizedBox(height: 12),
 
               SizedBox(
-                height: 280,
+                height: 304,
                 child: switch (_mode) {
                   _PickerMode.year => _buildYearGrid(scheme, muted),
                   _PickerMode.month => _buildMonthGrid(scheme, muted),
@@ -327,11 +337,12 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
         const SizedBox(height: 8),
         Expanded(
           child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
+            physics: const ClampingScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
               mainAxisSpacing: 4,
               crossAxisSpacing: 4,
+              childAspectRatio: 1.12,
             ),
             itemCount: leadingBlanks + daysInMonth,
             itemBuilder: (_, index) {

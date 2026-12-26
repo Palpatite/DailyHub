@@ -189,7 +189,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        '暂无个人常用信息',
+                        _query.isNotEmpty ? '未找到匹配的档案' : '暂无个人常用信息',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
