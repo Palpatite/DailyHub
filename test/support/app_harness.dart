@@ -11,6 +11,8 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/features/body/state/meals_controller.dart';
+import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/data/completion.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
@@ -19,9 +21,11 @@ import 'package:streak/features/habits/data/substep.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
+import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/todos/data/todo.dart';
+import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todo_tags_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/l10n/app_localizations.dart';
@@ -198,6 +202,17 @@ Future<void> pumpScreen(
         ChangeNotifierProvider(create: (_) => TodoTagsController()),
         ChangeNotifierProvider(create: (_) => FocusController()),
         ChangeNotifierProvider(create: (_) => RoomController()),
+        ChangeNotifierProvider(create: (_) => WeightController()),
+        ChangeNotifierProvider(create: (_) => MealsController()),
+        ChangeNotifierProvider(
+          create: (_) => ItemsController(
+            onSchedule: (_) async {},
+            onCancel: (_) async {},
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => MarkdownTodosController(persistHandle: false),
+        ),
         ChangeNotifierProvider(create: (_) => HabitsController()),
       ],
       child: MaterialApp(

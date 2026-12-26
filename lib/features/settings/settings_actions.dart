@@ -17,11 +17,15 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/utils/share_origin.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/features/body/state/meals_controller.dart';
+import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
+import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
+import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todo_tags_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/notification_service.dart';
@@ -88,6 +92,12 @@ class SettingsActions {
       context.read<TodosController>().reload();
       context.read<TodoTagsController>().reload();
       context.read<CategoriesController>().reload();
+      context.read<WeightController>().reload();
+      context.read<MealsController>().reload();
+      final items = context.read<ItemsController>();
+      items.reload();
+      await items.syncAllNotifications();
+      if (!context.mounted) return;
       AppSnackbar.success(context, context.l10n.habits_imported);
     } else {
       AppSnackbar.error(context, error);
@@ -145,6 +155,9 @@ class SettingsActions {
     context.read<TodoTagsController>().reload();
     context.read<CategoriesController>().reload();
     context.read<RoomController>().reload();
+    context.read<WeightController>().reload();
+    context.read<MealsController>().reload();
+    context.read<ItemsController>().reload();
     await HomeWidgetService.sync(habits.asMap);
   }
 
@@ -403,6 +416,11 @@ class SettingsActions {
     context.read<TodoTagsController>().reload();
     context.read<CategoriesController>().reload();
     context.read<RoomController>().reload();
+    context.read<WeightController>().reload();
+    context.read<MealsController>().reload();
+    context.read<ItemsController>().reload();
+    await context.read<MarkdownTodosController>().unbind();
+    if (!context.mounted) return;
     await context.read<SettingsController>().reloadFromStore();
     if (!context.mounted) return;
     AppSnackbar.success(context, context.l10n.wipe_data_done);

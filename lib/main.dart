@@ -14,6 +14,8 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/features/body/state/meals_controller.dart';
+import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
 import 'package:streak/features/focus/pages/focus_page.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
@@ -26,11 +28,13 @@ import 'package:streak/features/habits/pages/health_info_page.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/widgets/day_actions_sheet.dart';
+import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
+import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todo_tags_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/core/widgets/flame_mark.dart';
@@ -191,6 +195,18 @@ void _run() {
         ),
         ChangeNotifierProvider(create: (_) => FocusController()),
         ChangeNotifierProvider(create: (_) => RoomController()),
+        ChangeNotifierProvider(create: (_) => WeightController()),
+        ChangeNotifierProvider(create: (_) => MealsController()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final controller = ItemsController();
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => unawaited(controller.syncAllNotifications()),
+            );
+            return controller;
+          },
+        ),
+        ChangeNotifierProvider(create: (_) => MarkdownTodosController()),
         ChangeNotifierProvider(
           create: (context) {
             final controller = HabitsController();

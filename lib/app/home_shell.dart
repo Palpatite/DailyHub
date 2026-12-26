@@ -36,6 +36,7 @@ import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
+import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/auto_sync.dart';
 import 'package:streak/services/health_steps.dart';
@@ -320,6 +321,7 @@ class _HomeShellState extends State<HomeShell>
         return HealthSteps.sync(habits);
       });
       context.read<TodosController>().refresh();
+      unawaited(context.read<MarkdownTodosController>().reload());
       drainFocusActions();
       context.read<SettingsController>().runAutoBackup();
       AutoSync.resume();

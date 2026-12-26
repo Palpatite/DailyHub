@@ -80,7 +80,10 @@ Future<void> showQuickMarkdownTodoSheet(BuildContext context) async {
 }
 
 class TodosPage extends StatefulWidget {
-  const TodosPage({super.key});
+  const TodosPage({super.key, this.openId, this.compose = false});
+
+  final String? openId;
+  final bool compose;
 
   @override
   State<TodosPage> createState() => _TodosPageState();
@@ -89,6 +92,16 @@ class TodosPage extends StatefulWidget {
 class _TodosPageState extends State<TodosPage> {
   final _quickCtrl = TextEditingController();
   ItemCategory? _itemFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.compose) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showQuickMarkdownTodoSheet(context);
+      });
+    }
+  }
 
   @override
   void dispose() {
