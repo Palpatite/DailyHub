@@ -15,6 +15,7 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/pages/quant_stats_page.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
+import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/room/widgets/room_entry.dart';
 import 'package:streak/features/habits/widgets/saved_money.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
@@ -22,6 +23,8 @@ import 'package:streak/features/statistics/data/habit_stats.dart';
 import 'package:streak/features/statistics/pages/express_statistics_page.dart';
 import 'package:streak/features/statistics/pages/minimal_statistics_page.dart';
 import 'package:streak/features/statistics/widgets/consistency_period.dart';
+import 'package:streak/features/statistics/widgets/item_stats_view.dart';
+import 'package:streak/features/statistics/widgets/meal_stats_view.dart';
 import 'package:streak/features/statistics/widgets/stat_charts.dart';
 import 'package:streak/features/statistics/widgets/statistics_filters.dart';
 import 'package:streak/features/statistics/widgets/stat_donut.dart';
@@ -29,6 +32,7 @@ import 'package:streak/features/statistics/widgets/stat_gauge.dart';
 import 'package:streak/features/statistics/widgets/period_totals.dart';
 import 'package:streak/features/statistics/widgets/stat_kit.dart';
 import 'package:streak/features/statistics/widgets/stat_line_charts.dart';
+import 'package:streak/features/statistics/widgets/weight_stats_view.dart';
 import 'package:streak/features/statistics/widgets/year_heatmap.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
@@ -40,9 +44,13 @@ class StatisticsPage extends StatefulWidget {
   State<StatisticsPage> createState() => _StatisticsPageState();
 }
 
+enum _StatsDimension { habits, weight, meal, items }
+
 class _StatisticsPageState extends State<StatisticsPage> {
   int _year = AppClock.now().year;
   String? _habitId;
+  _StatsDimension _dimension = _StatsDimension.habits;
+  ItemCategory? _itemCategory;
   final _scrolled = ValueNotifier(false);
 
   @override
@@ -96,11 +104,67 @@ class _StatisticsPageState extends State<StatisticsPage> {
         child: Consumer<HabitsController>(
         builder: (context, controller, _) {
           final all = controller.habits;
+          final currentYear = AppClock.now().year;
+
+          if (_dimension != _StatsDimension.habits) {
+            return ListView(
+              padding: context.pagePadding(
+                16,
+                8 + MediaQuery.paddingOf(context).top,
+                16,
+                104,
+              ),
+              children: [
+                const RoomEntry(),
+                _StatsDimensionSelector(
+                  dimension: _dimension,
+                  onChanged: (d) => setState(() => _dimension = d),
+                ),
+                const SizedBox(height: 12),
+                if (_dimension == _StatsDimension.items) ...[
+                  _StatsItemFilterBar(
+                    selected: _itemCategory,
+                    onSelected: (c) => setState(() => _itemCategory = c),
+                  ),
+                  const SizedBox(height: 16),
+                  ItemStatsView(categoryFilter: _itemCategory),
+                ] else ...[
+                  YearNavigator(
+                    year: _year,
+                    canGoForward: _year < currentYear,
+                    onChanged: (delta) => setState(() => _year += delta),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_dimension == _StatsDimension.weight)
+                    WeightStatsView(year: _year)
+                  else
+                    MealStatsView(year: _year),
+                ],
+              ],
+            );
+          }
+
           if (all.isEmpty) {
-            return AppEmptyState(
-              icon: LucideIcons.chartColumn,
-              title: context.l10n.no_data_yet,
-              message: context.l10n.stats_empty,
+            return ListView(
+              padding: context.pagePadding(
+                16,
+                8 + MediaQuery.paddingOf(context).top,
+                16,
+                104,
+              ),
+              children: [
+                const RoomEntry(),
+                _StatsDimensionSelector(
+                  dimension: _dimension,
+                  onChanged: (d) => setState(() => _dimension = d),
+                ),
+                const SizedBox(height: 36),
+                AppEmptyState(
+                  icon: LucideIcons.chartColumn,
+                  title: context.l10n.no_data_yet,
+                  message: context.l10n.stats_empty,
+                ),
+              ],
             );
           }
 
@@ -113,7 +177,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
           final accent =
               _habitId == null ? context.colors.primary : scoped.first.color;
           final stats = _statsFor(scoped, all);
-          final currentYear = AppClock.now().year;
 
           return ListView(
             padding: context.pagePadding(
@@ -124,6 +187,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
             children: spanned(context, [
               const RoomEntry(),
+              _StatsDimensionSelector(
+                dimension: _dimension,
+                onChanged: (d) => setState(() => _dimension = d),
+              ),
+              const SizedBox(height: 12),
               HabitFilter(
                 habits: all,
                 selected: _habitId,
@@ -335,6 +403,153 @@ class _StatisticsPageState extends State<StatisticsPage> {
             scrolled: _scrolled,
             height: MediaQuery.paddingOf(context).top + kToolbarHeight * 2 + 40,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatsDimensionSelector extends StatelessWidget {
+  const _StatsDimensionSelector({
+    required this.dimension,
+    required this.onChanged,
+  });
+
+  final _StatsDimension dimension;
+  final ValueChanged<_StatsDimension> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    const options = [
+      (_StatsDimension.habits, '习惯'),
+      (_StatsDimension.weight, '体重'),
+      (_StatsDimension.meal, '饮食'),
+      (_StatsDimension.items, '物品信息'),
+    ];
+    final index = options.indexWhere((o) => o.$1 == dimension);
+    final alignX = -1.0 + (2.0 * index / (options.length - 1));
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedAlign(
+              alignment: Alignment(alignX, 0),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              child: FractionallySizedBox(
+                widthFactor: 1 / options.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: scheme.primary.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final (value, label) in options)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: value == dimension,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(value),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 220),
+                          style: DefaultTextStyle.of(context).style.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: value == dimension
+                                ? scheme.onPrimary
+                                : context.tokens.muted,
+                          ),
+                          child: Text(label, textAlign: TextAlign.center),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatsItemFilterBar extends StatelessWidget {
+  const _StatsItemFilterBar({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final ItemCategory? selected;
+  final ValueChanged<ItemCategory?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    const options = <(ItemCategory?, String)>[
+      (null, '全部'),
+      (ItemCategory.medicine, '药品'),
+      (ItemCategory.electronics, '电子产品'),
+    ];
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final (value, label) in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Semantics(
+                button: true,
+                selected: selected == value,
+                child: GestureDetector(
+                  onTap: () => onSelected(value),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected == value
+                          ? scheme.primary
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: selected == value
+                            ? scheme.onPrimary
+                            : context.tokens.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
