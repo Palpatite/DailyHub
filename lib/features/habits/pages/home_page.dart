@@ -1017,7 +1017,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     if (handler != null) {
       handler(context);
     } else {
-      AppSnackbar.info(context, '请先在【随记】页绑定本地 Markdown 待办文件');
+      showQuickMarkdownTodoSheet(context);
     }
   }
 

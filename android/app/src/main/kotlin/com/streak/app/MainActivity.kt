@@ -1,19 +1,26 @@
 package com.streak.app
 
+import android.app.Activity
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.nio.charset.StandardCharsets
 
 class MainActivity : FlutterFragmentActivity() {
 
     private val channelName = "streak/app_icon"
+    private val safChannelName = "streak/saf_file"
     private var channel: MethodChannel? = null
+    private var safChannel: MethodChannel? = null
+    private var pendingSafResult: MethodChannel.Result? = null
     private var focusChannel: MethodChannel? = null
     private var wasNight: Boolean? = null
 
@@ -71,6 +78,114 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
+        safChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, safChannelName).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickMarkdownFile" -> {
+                        pendingSafResult?.success(null)
+                        pendingSafResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "text/plain", "application/octet-stream"))
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_MD)
+                    }
+                    "createMarkdownFile" -> {
+                        pendingSafResult?.success(null)
+                        pendingSafResult = result
+                        val suggested = call.argument<String>("name") ?: "dailyhub_todos.md"
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "text/markdown"
+                            putExtra(Intent.EXTRA_TITLE, suggested)
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_CREATE_MD)
+                    }
+                    "readText" -> {
+                        val uriStr = call.argument<String>("uri")
+                        if (uriStr.isNullOrEmpty()) {
+                            result.error("INVALID_URI", "URI is empty", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val text = contentResolver.openInputStream(Uri.parse(uriStr))?.use {
+                                it.readBytes().toString(StandardCharsets.UTF_8)
+                            } ?: ""
+                            result.success(text)
+                        } catch (e: Exception) {
+                            result.error("READ_FAILED", e.message, null)
+                        }
+                    }
+                    "writeText" -> {
+                        val uriStr = call.argument<String>("uri")
+                        val content = call.argument<String>("content") ?: ""
+                        if (uriStr.isNullOrEmpty()) {
+                            result.error("INVALID_URI", "URI is empty", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            contentResolver.openOutputStream(Uri.parse(uriStr), "wt")?.use {
+                                it.write(content.toByteArray(StandardCharsets.UTF_8))
+                                it.flush()
+                            } ?: throw IllegalStateException("Unable to open output stream")
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("WRITE_FAILED", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_PICK_MD || requestCode == REQ_CREATE_MD) {
+            val callback = pendingSafResult
+            pendingSafResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                callback?.success(null)
+                return
+            }
+            val uri = data.data!!
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: SecurityException) {
+                // Some providers grant temporary read/write; continue cleanly.
+            }
+            callback?.success(mapOf("uri" to uri.toString(), "name" to queryDisplayName(uri)))
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    val name = cursor.getString(idx)
+                    if (!name.isNullOrEmpty()) return name
+                }
+            }
+        }
+        return uri.lastPathSegment ?: "todo.md"
     }
 
     override fun onDestroy() {
@@ -164,6 +279,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private const val REQ_PICK_MD = 9411
+        private const val REQ_CREATE_MD = 9412
         private var live: MainActivity? = null
 
         fun deliverLink(link: String, fallback: () -> Unit) {
