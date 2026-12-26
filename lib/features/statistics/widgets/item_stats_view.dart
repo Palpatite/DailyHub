@@ -65,10 +65,75 @@ class ItemStatsView extends StatelessWidget {
         .toList();
 
     final accent = context.colors.primary;
+    final subSummary = (categoryFilter == null ||
+            categoryFilter == ItemCategory.subscription)
+        ? controller.subscriptionCostSummary(now: now)
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (subSummary != null && subSummary.activeCount > 0) ...[
+          StatReveal(
+            child: StatCard(
+              title: '订阅费用总览（人民币结算）',
+              icon: LucideIcons.creditCard,
+              color: accent,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MiniStat(
+                          icon: LucideIcons.calendarRange,
+                          color: accent,
+                          value:
+                              '¥${subSummary.monthlyEquivalentCny.toStringAsFixed(1)}',
+                          label: '折合月均',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: MiniStat(
+                          icon: LucideIcons.wallet,
+                          color: context.tokens.info,
+                          value:
+                              '¥${subSummary.annualFixedCny.toStringAsFixed(0)}',
+                          label: '年化固定',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MiniStat(
+                          icon: LucideIcons.bellRing,
+                          color: context.tokens.warning,
+                          value:
+                              '¥${subSummary.upcoming30DaysCny.toStringAsFixed(0)}',
+                          label: '未来30天待扣',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: MiniStat(
+                          icon: LucideIcons.receipt,
+                          color: context.tokens.success,
+                          value:
+                              '¥${subSummary.oneTimeThisYearCny.toStringAsFixed(0)}',
+                          label: '本年一次性',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         StatReveal(
           child: IntrinsicHeight(
             child: Row(

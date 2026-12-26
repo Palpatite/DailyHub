@@ -221,6 +221,30 @@ class _TodosPageState extends State<TodosPage> {
                   initialCategory: ItemCategory.electronics,
                 ),
               ),
+              (
+                icon: LucideIcons.repeat,
+                label: '新建耗材换新',
+                onTap: () => showItemSheet(
+                  context,
+                  initialCategory: ItemCategory.consumable,
+                ),
+              ),
+              (
+                icon: LucideIcons.creditCard,
+                label: '新建订阅服务',
+                onTap: () => showItemSheet(
+                  context,
+                  initialCategory: ItemCategory.subscription,
+                ),
+              ),
+              (
+                icon: LucideIcons.idCard,
+                label: '新建证件到期',
+                onTap: () => showItemSheet(
+                  context,
+                  initialCategory: ItemCategory.document,
+                ),
+              ),
             ],
           ),
           const SizedBox(width: 16),
@@ -278,6 +302,15 @@ class _TodosPageState extends State<TodosPage> {
                 onSelected: (cat) => setState(() => _itemFilter = cat),
               ),
             ),
+            if (_itemFilter == ItemCategory.subscription) ...[
+              const SizedBox(height: 10),
+              Entrance(
+                index: 3,
+                child: _SubscriptionSummaryBanner(
+                  summary: itemsCtrl.subscriptionCostSummary(),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             Entrance(
               index: 4,
@@ -325,6 +358,22 @@ class _TodosPageState extends State<TodosPage> {
                                 context,
                                 editing: activeItems[i],
                               ),
+                              onRenew: activeItems[i].canRenew
+                                  ? () async {
+                                      final next = await itemsCtrl
+                                          .renewItem(activeItems[i].id);
+                                      if (next != null && context.mounted) {
+                                        final verb = next.category ==
+                                                ItemCategory.consumable
+                                            ? '已记录更换'
+                                            : '已记录续费';
+                                        AppSnackbar.success(
+                                          context,
+                                          '$verb「${next.name}」，下次到期 ${DateFormat('yyyy-MM-dd').format(next.expiryDate)}',
+                                        );
+                                      }
+                                    }
+                                  : null,
                               onArchive: () async {
                                 await itemsCtrl.archiveItem(activeItems[i].id);
                                 if (context.mounted) {
@@ -588,8 +637,7 @@ class _ItemFilterChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = <(ItemCategory?, String)>[
       (null, '全部'),
-      (ItemCategory.medicine, '药品'),
-      (ItemCategory.electronics, '电子产品'),
+      for (final cat in ItemCategory.values) (cat, cat.label),
     ];
     final scheme = context.colors;
     return SizedBox(
@@ -636,18 +684,91 @@ class _ItemFilterChips extends StatelessWidget {
   }
 }
 
+class _SubscriptionSummaryBanner extends StatelessWidget {
+  const _SubscriptionSummaryBanner({required this.summary});
+
+  final SubscriptionCostSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    Widget metric(String label, String value, {Color? color}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(fontSize: 11, color: muted)),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: color ?? scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            metric(
+              '折合月均',
+              '¥${summary.monthlyEquivalentCny.toStringAsFixed(1)}',
+              color: scheme.primary,
+            ),
+            metric(
+              '年化固定',
+              '¥${summary.annualFixedCny.toStringAsFixed(0)}',
+            ),
+            metric(
+              '30天待扣',
+              '¥${summary.upcoming30DaysCny.toStringAsFixed(0)}',
+              color: summary.upcoming30DaysCny > 0
+                  ? context.tokens.warning
+                  : null,
+            ),
+            if (summary.oneTimeThisYearCny > 0)
+              metric(
+                '本年一次',
+                '¥${summary.oneTimeThisYearCny.toStringAsFixed(0)}',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TrackedItemTile extends StatelessWidget {
   const _TrackedItemTile({
     required this.item,
     required this.onTap,
+    this.onRenew,
     required this.onArchive,
     required this.onDelete,
   });
 
   final TrackedItem item;
   final VoidCallback onTap;
+  final VoidCallback? onRenew;
   final VoidCallback onArchive;
   final VoidCallback onDelete;
+
+  IconData get _icon => switch (item.category) {
+        ItemCategory.medicine => LucideIcons.pill,
+        ItemCategory.electronics => LucideIcons.laptop,
+        ItemCategory.consumable => LucideIcons.repeat,
+        ItemCategory.subscription => LucideIcons.creditCard,
+        ItemCategory.document => LucideIcons.idCard,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -665,10 +786,22 @@ class _TrackedItemTile extends StatelessWidget {
       ItemUrgency.safe => '剩 $days 天',
     };
     final effStr = DateFormat('yyyy-MM-dd').format(item.effectiveExpiryDate);
+    final cny = item.effectivePriceCny;
+    final priceMeta = cny != null
+        ? (item.currency != 'CNY' && item.price != null
+            ? '${CurrencyPreset.of(item.currency).symbol}${item.price!.toStringAsFixed(item.price! == item.price!.roundToDouble() ? 0 : 2)} (≈¥${cny.toStringAsFixed(1)})'
+            : '¥${cny.toStringAsFixed(cny == cny.roundToDouble() ? 0 : 1)}')
+        : null;
     final metaParts = <String>[
-      item.category.label,
+      item.category.shortLabel,
+      if (item.category == ItemCategory.subscription) item.billingMode.label,
+      if (priceMeta != null) priceMeta,
+      if (item.category == ItemCategory.subscription && item.autoRenew) '自动续费',
+      if (item.category == ItemCategory.consumable && item.cycleDays != null)
+        '每 ${item.cycleDays} 天',
       '到期 $effStr',
-      if (item.category == ItemCategory.medicine &&
+      if ((item.category == ItemCategory.medicine ||
+              item.category == ItemCategory.document) &&
           item.storageLocation.isNotEmpty)
         item.storageLocation,
       if (item.category == ItemCategory.electronics && item.channel.isNotEmpty)
@@ -684,13 +817,7 @@ class _TrackedItemTile extends StatelessWidget {
           color: statusColor.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          item.category == ItemCategory.medicine
-              ? LucideIcons.pill
-              : LucideIcons.laptop,
-          color: statusColor,
-          size: 19,
-        ),
+        child: Icon(_icon, color: statusColor, size: 19),
       ),
       title: Row(
         children: [
@@ -726,23 +853,52 @@ class _TrackedItemTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12, color: context.tokens.muted),
       ),
-      trailing: PopupMenuButton<String>(
-        icon: Icon(LucideIcons.ellipsisVertical,
-            size: 18, color: context.tokens.muted),
-        onSelected: (value) {
-          switch (value) {
-            case 'edit':
-              onTap();
-            case 'archive':
-              onArchive();
-            case 'delete':
-              onDelete();
-          }
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'edit', child: Text('编辑')),
-          PopupMenuItem(value: 'archive', child: Text('归档')),
-          PopupMenuItem(value: 'delete', child: Text('删除')),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onRenew != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onRenew,
+              child: Text(
+                item.category == ItemCategory.consumable ? '已更换' : '已续费',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          PopupMenuButton<String>(
+            icon: Icon(LucideIcons.ellipsisVertical,
+                size: 18, color: context.tokens.muted),
+            onSelected: (value) {
+              switch (value) {
+                case 'renew':
+                  onRenew?.call();
+                case 'edit':
+                  onTap();
+                case 'archive':
+                  onArchive();
+                case 'delete':
+                  onDelete();
+              }
+            },
+            itemBuilder: (_) => [
+              if (onRenew != null)
+                PopupMenuItem(
+                  value: 'renew',
+                  child: Text(
+                    item.category == ItemCategory.consumable
+                        ? '已更换（顺延下期）'
+                        : '已续费（顺延下期）',
+                  ),
+                ),
+              const PopupMenuItem(value: 'edit', child: Text('编辑')),
+              const PopupMenuItem(value: 'archive', child: Text('归档')),
+              const PopupMenuItem(value: 'delete', child: Text('删除')),
+            ],
+          ),
         ],
       ),
     );

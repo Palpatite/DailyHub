@@ -1195,9 +1195,14 @@ class NotificationService {
       final eff = item.effectiveExpiryDate;
       final dateStr =
           '${eff.year}-${eff.month.toString().padLeft(2, '0')}-${eff.day.toString().padLeft(2, '0')}';
-      final title = item.category == ItemCategory.medicine
-          ? '药品临期提醒：${item.name}'
-          : '过保提醒：${item.name}';
+      final title = switch (item.category) {
+        ItemCategory.medicine => '药品临期提醒：${item.name}',
+        ItemCategory.electronics => '过保提醒：${item.name}',
+        ItemCategory.consumable => '耗材换新提醒：${item.name}',
+        ItemCategory.subscription =>
+          item.autoRenew ? '自动续费提醒：${item.name}' : '订阅到期提醒：${item.name}',
+        ItemCategory.document => '证件到期提醒：${item.name}',
+      };
       final body = '将于 $dateStr 到期（提前 ${item.remindDaysBefore} 天提醒）';
       final details = NotificationDetails(
         android: AndroidNotificationDetails(

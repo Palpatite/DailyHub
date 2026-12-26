@@ -504,10 +504,9 @@ class _StatsItemFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
-    const options = <(ItemCategory?, String)>[
+    final options = <(ItemCategory?, String)>[
       (null, '全部'),
-      (ItemCategory.medicine, '药品'),
-      (ItemCategory.electronics, '电子产品'),
+      for (final cat in ItemCategory.values) (cat, cat.label),
     ];
     return SizedBox(
       height: 36,

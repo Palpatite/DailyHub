@@ -145,7 +145,14 @@ class ItemExpiryWidget : GlanceAppWidget() {
         width: Float,
     ) {
         val name = obj.optString("name")
-        val cat = if (obj.optString("category") == "medicine") "药品" else "电子"
+        val cat = when (obj.optString("category")) {
+            "medicine" -> "药品"
+            "electronics" -> "电子"
+            "consumable" -> "耗材"
+            "subscription" -> "订阅"
+            "document" -> "证件"
+            else -> "物品"
+        }
         val label = obj.optString("label")
         val urgency = obj.optString("urgency")
         val accent = when (urgency) {
