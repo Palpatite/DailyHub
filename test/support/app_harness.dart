@@ -22,6 +22,7 @@ import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/personal_info/state/personal_info_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/sync/state/sync_controller.dart';
@@ -213,6 +214,9 @@ Future<void> pumpScreen(
         ),
         ChangeNotifierProvider(
           create: (_) => MarkdownTodosController(persistHandle: false),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => PersonalInfoController(persist: false),
         ),
         ChangeNotifierProvider(create: (_) => SyncController(persist: false)),
         ChangeNotifierProvider(create: (_) => HabitsController()),

@@ -23,6 +23,7 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/personal_info/state/personal_info_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
@@ -95,6 +96,7 @@ class SettingsActions {
       context.read<CategoriesController>().reload();
       context.read<WeightController>().reload();
       context.read<MealsController>().reload();
+      context.read<PersonalInfoController>().reload();
       final items = context.read<ItemsController>();
       items.reload();
       await items.syncAllNotifications();
@@ -158,6 +160,7 @@ class SettingsActions {
     context.read<RoomController>().reload();
     context.read<WeightController>().reload();
     context.read<MealsController>().reload();
+    context.read<PersonalInfoController>().reload();
     final items = context.read<ItemsController>();
     items.reload();
     await items.syncAllNotifications();

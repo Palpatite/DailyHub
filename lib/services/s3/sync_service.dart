@@ -12,6 +12,7 @@ import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/services/s3/s3_client.dart';
 import 'package:streak/services/s3/s3_config.dart';
 import 'package:streak/services/s3/sync_merger.dart';
@@ -111,6 +112,8 @@ class SyncService {
     final remoteWeights = parseList(remote['weights'], WeightEntry.fromMap);
     final remoteMeals = parseList(remote['meals'], MealEntry.fromMap);
     final remoteItems = parseList(remote['items'], TrackedItem.fromMap);
+    final remotePersonalInfo =
+        parseList(remote['personalInfo'], PersonalInfoEntry.fromMap);
     final remoteDeleted = parseStamps(remote['deleted']);
     final remoteChanges = parseStamps(remote['changes']);
     final remoteDays = parseStamps(remote['days']);
@@ -122,6 +125,7 @@ class SyncService {
     final localWeights = LocalStore.readWeights();
     final localMeals = await _ensureLocalMealHashes(LocalStore.readMeals());
     final localItems = LocalStore.readItems();
+    final localPersonalInfo = LocalStore.readPersonalInfos();
 
     // 4. Merge all collections with change/day/tombstone stamps
     final mergedHabits = SyncMerger.mergeHabits(
@@ -163,6 +167,12 @@ class SyncService {
     final mergedItems = SyncMerger.mergeById<TrackedItem>(
       localItems,
       remoteItems,
+      idOf: (e) => e.id,
+      updatedAtOf: (e) => e.updatedAt,
+    );
+    final mergedPersonalInfo = SyncMerger.mergeById<PersonalInfoEntry>(
+      localPersonalInfo,
+      remotePersonalInfo,
       idOf: (e) => e.id,
       updatedAtOf: (e) => e.updatedAt,
     );
@@ -332,6 +342,9 @@ class SyncService {
       for (final i in mergedItems) {
         await LocalStore.writeItem(i);
       }
+      for (final p in mergedPersonalInfo) {
+        await LocalStore.writePersonalInfo(p);
+      }
       if (mergedCalGoal != localCalGoal || mergedCalTs != localCalTs) {
         await LocalStore.writeSetting(
           MealsController.dailyCalorieGoalKey,
@@ -363,6 +376,7 @@ class SyncService {
         for (final m in mergedMeals) m.copyWith(photoPath: '').toMap(),
       ],
       'items': [for (final i in mergedItems) i.toMap()],
+      'personalInfo': [for (final p in mergedPersonalInfo) p.toMap()],
     };
 
     final encoded = Uint8List.fromList(utf8.encode(jsonEncode(payload)));

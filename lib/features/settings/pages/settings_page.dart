@@ -13,6 +13,7 @@ import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:streak/core/widgets/entrance.dart';
 import 'package:streak/core/widgets/number_keypad_dialog.dart';
 import 'package:streak/core/widgets/section_label.dart';
+import 'package:streak/features/personal_info/pages/personal_info_page.dart';
 import 'package:streak/features/settings/data_folder_actions.dart';
 import 'package:streak/features/settings/font_actions.dart';
 import 'package:streak/features/settings/pages/about_page.dart';
@@ -67,14 +68,25 @@ class ClassicSettingsPage extends StatelessWidget {
           Entrance(
             index: 1,
             child: Card(
-              child: PickerRow(
-                icon: LucideIcons.smartphone,
-                title: context.l10n.app_style,
-                value: switch (settings.appStyle) {
-                  1 => context.l10n.style_minimal,
-                  _ => context.l10n.style_classic,
-                },
-                onTap: () => AppNavigator.push(const AppStylePage()),
+              child: Column(
+                children: [
+                  NavRow(
+                    icon: LucideIcons.idCard,
+                    title: '个人常用信息',
+                    subtitle: '快递地址、自定义尺码档案与常用速查卡',
+                    onTap: () => AppNavigator.push(const PersonalInfoPage()),
+                  ),
+                  settingsDivider(context),
+                  PickerRow(
+                    icon: LucideIcons.smartphone,
+                    title: context.l10n.app_style,
+                    value: switch (settings.appStyle) {
+                      1 => context.l10n.style_minimal,
+                      _ => context.l10n.style_classic,
+                    },
+                    onTap: () => AppNavigator.push(const AppStylePage()),
+                  ),
+                ],
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
+import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/entrance.dart';
@@ -15,6 +16,7 @@ import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/items/widgets/item_sheet.dart';
+import 'package:streak/features/personal_info/pages/personal_info_page.dart';
 import 'package:streak/features/todos/data/markdown_todo_parser.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 
@@ -174,6 +176,12 @@ class _TodosPageState extends State<TodosPage> {
       appBar: AppBar(
         title: const Text('随记'),
         actions: [
+          GlassIconButton(
+            icon: LucideIcons.idCard,
+            tooltip: '个人常用信息（快递/尺码）',
+            onTap: () => AppNavigator.push(const PersonalInfoPage()),
+          ),
+          const SizedBox(width: 8),
           if (todos.isBound)
             GlassIconButton(
               icon: LucideIcons.refreshCw,

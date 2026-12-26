@@ -14,6 +14,7 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/services/backup_archive.dart';
 import 'package:streak/services/import_service.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
@@ -40,6 +41,7 @@ class BackupData {
     this.weights = const [],
     this.meals = const [],
     this.items = const [],
+    this.personalInfo = const [],
     required this.skipped,
     this.exportedAt,
     this.settings = const {},
@@ -59,6 +61,7 @@ class BackupData {
   final List<WeightEntry> weights;
   final List<MealEntry> meals;
   final List<TrackedItem> items;
+  final List<PersonalInfoEntry> personalInfo;
   final int skipped;
   final DateTime? exportedAt;
   final Map<String, Object?> settings;
@@ -75,7 +78,8 @@ class BackupData {
       todos.isEmpty &&
       weights.isEmpty &&
       meals.isEmpty &&
-      items.isEmpty;
+      items.isEmpty &&
+      personalInfo.isEmpty;
 }
 
 class BackupService {
@@ -105,6 +109,8 @@ class BackupService {
         'weights': LocalStore.readWeights().map((w) => w.toMap()).toList(),
         'meals': LocalStore.readMeals().map((m) => m.toMap()).toList(),
         'items': LocalStore.readItems().map((i) => i.toMap()).toList(),
+        'personalInfo':
+            LocalStore.readPersonalInfos().map((p) => p.toMap()).toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -429,6 +435,7 @@ class BackupService {
       weights: collect(root['weights'], WeightEntry.fromMap),
       meals: collect(root['meals'], MealEntry.fromMap),
       items: collect(root['items'], TrackedItem.fromMap),
+      personalInfo: collect(root['personalInfo'], PersonalInfoEntry.fromMap),
       skipped: skipped,
       exportedAt: DateTime.tryParse((root['exportedAt'] ?? '') as String),
       settings: root['settings'] is Map

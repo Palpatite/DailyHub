@@ -741,6 +741,9 @@ class HabitsController extends ChangeNotifier {
     final itemsById = replace
         ? const <String, DateTime>{}
         : {for (final i in LocalStore.readItems()) i.id: i.updatedAt};
+    final infoById = replace
+        ? const <String, DateTime>{}
+        : {for (final p in LocalStore.readPersonalInfos()) p.id: p.updatedAt};
     for (final category in data.categories) {
       if (categories.contains(category.id)) continue;
       replace
@@ -775,6 +778,12 @@ class HabitsController extends ChangeNotifier {
       final existing = itemsById[item.id];
       if (existing == null || item.updatedAt.isAfter(existing)) {
         await LocalStore.writeItem(item);
+      }
+    }
+    for (final info in data.personalInfo) {
+      final existing = infoById[info.id];
+      if (existing == null || info.updatedAt.isAfter(existing)) {
+        await LocalStore.writePersonalInfo(info);
       }
     }
     if (replace) {

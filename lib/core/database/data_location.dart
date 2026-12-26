@@ -17,6 +17,7 @@ class DataLocation {
     'weights',
     'meals',
     'items',
+    'personal_info',
   ];
 
   static const folders = [

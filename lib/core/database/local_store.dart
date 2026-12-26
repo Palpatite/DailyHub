@@ -14,6 +14,7 @@ import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
 
@@ -30,6 +31,7 @@ class LocalStore {
   static const _weightsBox = 'weights';
   static const _mealsBox = 'meals';
   static const _itemsBox = 'items';
+  static const _personalInfoBox = 'personal_info';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
   static const _clearedKey = 'syncCleared';
@@ -48,6 +50,7 @@ class LocalStore {
   static late Box _weights;
   static late Box _meals;
   static late Box _items;
+  static late Box _personalInfo;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -234,6 +237,7 @@ class LocalStore {
     _weights = await Hive.openBox(_weightsBox);
     _meals = await Hive.openBox(_mealsBox);
     _items = await Hive.openBox(_itemsBox);
+    _personalInfo = await Hive.openBox(_personalInfoBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
   }
@@ -257,6 +261,7 @@ class LocalStore {
     _weights = await Hive.openBox(_weightsBox);
     _meals = await Hive.openBox(_mealsBox);
     _items = await Hive.openBox(_itemsBox);
+    _personalInfo = await Hive.openBox(_personalInfoBox);
   }
 
   static Future<void> _followMove(String from) async {
@@ -272,6 +277,7 @@ class LocalStore {
       _weights,
       _meals,
       _items,
+      _personalInfo,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -637,6 +643,25 @@ class LocalStore {
     await _touch([item.id]);
   }
 
+  static List<PersonalInfoEntry> readPersonalInfos() {
+    final result = <PersonalInfoEntry>[];
+    for (final raw in _personalInfo.values) {
+      try {
+        result.add(
+          PersonalInfoEntry.fromMap(Map<String, dynamic>.from(raw as Map)),
+        );
+      } catch (e) {
+        debugPrint('Skipped an unreadable personal info entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writePersonalInfo(PersonalInfoEntry entry) async {
+    await _personalInfo.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
   static Future<void> wipeContent() async {
     await _habits.clear();
     await _notes.clear();
@@ -647,6 +672,7 @@ class LocalStore {
     await _weights.clear();
     await _meals.clear();
     await _items.clear();
+    await _personalInfo.clear();
   }
 
   static Future<void> wipeEverything() async {
@@ -659,6 +685,7 @@ class LocalStore {
     await _weights.clear();
     await _meals.clear();
     await _items.clear();
+    await _personalInfo.clear();
     await _settings.clear();
     _changes = null;
     _deleted = null;
