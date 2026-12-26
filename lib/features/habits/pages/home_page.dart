@@ -65,6 +65,7 @@ import 'package:streak/features/habits/widgets/day_actions_sheet.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
+import 'package:streak/features/tools/document_opener.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
@@ -1008,7 +1009,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     if (handler != null) {
       handler(context);
     } else {
-      AppSnackbar.info(context, '文档查看器将在接入后可用');
+      DocumentOpener.pickAndOpen(context);
     }
   }
 
