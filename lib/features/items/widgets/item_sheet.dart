@@ -85,7 +85,9 @@ class _ItemSheetState extends State<_ItemSheet> {
     );
     _currency = e?.currency ?? 'CNY';
     _rateCtrl = TextEditingController(
-      text: _fmtNum(e?.exchangeRate ?? CurrencyPreset.of(_currency).defaultRateToCny),
+      text: _fmtRate(
+        e?.exchangeRate ?? CurrencyPreset.of(_currency).defaultRateToCny,
+      ),
     );
     _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
     _billingIntervalMonths = e?.billingIntervalMonths ?? 1;
@@ -100,6 +102,12 @@ class _ItemSheetState extends State<_ItemSheet> {
 
   static String _fmtNum(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  static String _fmtRate(double v) {
+    if (!v.isFinite || v <= 0) return '1';
+    final s = v.toStringAsFixed(6);
+    return s.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
 
   static DateTime _defaultExpiryFor(ItemCategory cat, DateTime today) =>
       switch (cat) {
@@ -174,18 +182,21 @@ class _ItemSheetState extends State<_ItemSheet> {
     final preset = CurrencyPreset.of(code);
     setState(() {
       _currency = preset.code;
-      _rateCtrl.text = _fmtNum(preset.defaultRateToCny);
+      _rateCtrl.text = _fmtRate(preset.defaultRateToCny);
     });
   }
 
   double? get _previewCny {
     final p = double.tryParse(_priceCtrl.text.trim());
-    if (p == null || p <= 0) return null;
-    final r = _currency == 'CNY'
+    if (p == null || !p.isFinite || p <= 0) return null;
+    final rawRate = _currency == 'CNY'
         ? 1.0
-        : (double.tryParse(_rateCtrl.text.trim()) ??
-            CurrencyPreset.of(_currency).defaultRateToCny);
-    return p * (r > 0 ? r : 1.0);
+        : double.tryParse(_rateCtrl.text.trim());
+    final r = (rawRate != null && rawRate.isFinite && rawRate > 0)
+        ? rawRate
+        : CurrencyPreset.of(_currency).defaultRateToCny;
+    final cny = p * r;
+    return cny.isFinite ? cny : null;
   }
 
   DateTime? get _previewEffectiveExpiry {
@@ -211,11 +222,15 @@ class _ItemSheetState extends State<_ItemSheet> {
     }
     final pao = int.tryParse(_paoCtrl.text.trim());
     final cycle = int.tryParse(_cycleCtrl.text.trim());
-    final price = double.tryParse(_priceCtrl.text.trim());
-    final rate = _currency == 'CNY'
+    final rawPrice = double.tryParse(_priceCtrl.text.trim());
+    final price =
+        rawPrice != null && rawPrice.isFinite && rawPrice > 0 ? rawPrice : null;
+    final rawRate = _currency == 'CNY'
         ? 1.0
-        : (double.tryParse(_rateCtrl.text.trim()) ??
-            CurrencyPreset.of(_currency).defaultRateToCny);
+        : double.tryParse(_rateCtrl.text.trim());
+    final rate = (rawRate != null && rawRate.isFinite && rawRate > 0)
+        ? rawRate
+        : CurrencyPreset.of(_currency).defaultRateToCny;
 
     final controller = context.read<ItemsController>();
     final editing = widget.editing;
@@ -452,13 +467,16 @@ class _ItemSheetState extends State<_ItemSheet> {
                     : DateFormat('yyyy-MM-dd').format(_lastRenewedDate!),
                 onTap: () async {
                   final picked = await _pickDate(_lastRenewedDate ?? DateTime.now());
-                  if (picked != null) {
-                    final days = int.tryParse(_cycleCtrl.text.trim()) ?? 90;
+                  if (picked != null && mounted) {
+                    final days = (int.tryParse(_cycleCtrl.text.trim()) ?? 90)
+                        .clamp(1, 3650);
                     setState(() {
                       _lastRenewedDate = picked;
-                      if (days > 0) {
-                        _expiryDate = picked.add(Duration(days: days));
-                      }
+                      _expiryDate = DateTime(
+                        picked.year,
+                        picked.month,
+                        picked.day + days,
+                      );
                     });
                   }
                 },
@@ -615,7 +633,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                     : DateFormat('yyyy-MM-dd').format(_purchaseDate!),
                 onTap: () async {
                   final picked = await _pickDate(_purchaseDate ?? DateTime.now());
-                  if (picked != null) setState(() => _purchaseDate = picked);
+                  if (picked != null && mounted) {
+                    setState(() => _purchaseDate = picked);
+                  }
                 },
               ),
               const SizedBox(height: 8),
@@ -665,8 +685,20 @@ class _ItemSheetState extends State<_ItemSheet> {
                           : DateFormat('yyyy-MM-dd').format(_openedDate!),
                       onTap: () async {
                         final picked = await _pickDate(_openedDate ?? DateTime.now());
-                        if (picked != null) setState(() => _openedDate = picked);
+                        if (picked != null && mounted) {
+                          setState(() => _openedDate = picked);
+                        }
                       },
+                      trailing: _openedDate != null
+                          ? IconButton(
+                              icon: Icon(LucideIcons.x, size: 15, color: muted),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () =>
+                                  setState(() => _openedDate = null),
+                            )
+                          : null,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -710,7 +742,9 @@ class _ItemSheetState extends State<_ItemSheet> {
               value: DateFormat('yyyy-MM-dd').format(_expiryDate),
               onTap: () async {
                 final picked = await _pickDate(_expiryDate);
-                if (picked != null) setState(() => _expiryDate = picked);
+                if (picked != null && mounted) {
+                  setState(() => _expiryDate = picked);
+                }
               },
             ),
             if (previewExpiry != null) ...[
@@ -768,12 +802,14 @@ class _DateTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -804,6 +840,10 @@ class _DateTile extends StatelessWidget {
                   color: scheme.onSurface,
                 ),
               ),
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                trailing!,
+              ],
             ],
           ),
         ),

@@ -144,7 +144,8 @@ class BackupService {
       LocalStore.readFocusSessions().isNotEmpty ||
       LocalStore.readWeights().isNotEmpty ||
       LocalStore.readMeals().isNotEmpty ||
-      LocalStore.readItems().isNotEmpty;
+      LocalStore.readItems().isNotEmpty ||
+      LocalStore.readPersonalInfos().isNotEmpty;
 
   static Future<void> safetyCopy() async {
     try {

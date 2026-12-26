@@ -77,6 +77,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
   late final TextEditingController _noteCtrl;
   late bool _sensitive;
   final List<_SpecRowState> _specRows = [];
+  final List<_SpecRowState> _retiredRows = [];
   String? _titleError;
 
   @override
@@ -114,6 +115,9 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
     for (final row in _specRows) {
       row.dispose();
     }
+    for (final row in _retiredRows) {
+      row.dispose();
+    }
     super.dispose();
   }
 
@@ -126,7 +130,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
   void _removeSpecRow(int index) {
     setState(() {
       final removed = _specRows.removeAt(index);
-      removed.dispose();
+      _retiredRows.add(removed);
     });
   }
 
@@ -353,6 +357,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               const SizedBox(height: 10),
               for (var i = 0; i < _specRows.length; i++) ...[
                 Row(
+                  key: ObjectKey(_specRows[i]),
                   children: [
                     SizedBox(
                       width: 110,
@@ -419,6 +424,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               ),
               for (var i = 0; i < _specRows.length; i++) ...[
                 Row(
+                  key: ObjectKey(_specRows[i]),
                   children: [
                     SizedBox(
                       width: 110,

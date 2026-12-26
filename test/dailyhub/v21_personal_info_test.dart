@@ -2,11 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'package:streak/app/theme/app_theme.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/features/personal_info/state/personal_info_controller.dart';
+import 'package:streak/features/personal_info/widgets/personal_info_sheet.dart';
+import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/services/s3/s3_client.dart';
 import 'package:streak/services/s3/s3_config.dart';
 import 'package:streak/services/s3/sync_service.dart';
@@ -135,9 +141,56 @@ void main() {
       expect(ctrl.entries.single.id, created.id);
       expect(ctrl.entries.single.specs.length, 2);
 
-      // Soft delete locally
+      // Soft delete locally and verify tombstone propagates through S3
       await ctrl.deleteEntry(created.id);
       expect(ctrl.entries, isEmpty);
+      await service.sync(cfg);
+      await LocalStore.wipeContent();
+      await service.sync(cfg);
+      ctrl.reload();
+      expect(ctrl.entries, isEmpty);
+    });
+
+    testWidgets('PersonalInfoSheet removes custom spec rows without use-after-dispose crash', (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => SettingsController()),
+            ChangeNotifierProvider(
+              create: (_) => PersonalInfoController(persist: false),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(const Color(0xFF7C3AED), 0),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => showPersonalInfoSheet(
+                    context,
+                    initialGroup: PersonalInfoGroup.size,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      // Add two custom spec rows, then delete the first one (would crash before ObjectKey + deferred dispose fix)
+      await tester.tap(find.text('+ 腰围'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+ 裤长'));
+      await tester.pumpAndSettle();
+
+      final deleteBtns = find.byIcon(LucideIcons.x);
+      expect(deleteBtns, findsWidgets);
+      await tester.tap(deleteBtns.first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

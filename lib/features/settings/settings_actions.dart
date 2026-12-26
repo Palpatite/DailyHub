@@ -426,6 +426,7 @@ class SettingsActions {
     context.read<WeightController>().reload();
     context.read<MealsController>().reload();
     context.read<ItemsController>().reload();
+    context.read<PersonalInfoController>().reload();
     await context.read<MarkdownTodosController>().unbind();
     if (!context.mounted) return;
     await context.read<SettingsController>().reloadFromStore();

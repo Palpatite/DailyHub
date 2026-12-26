@@ -154,6 +154,23 @@ void main() {
       expect(summary.upcoming30DaysCny, closeTo(72.0, 0.01));
       expect(summary.oneTimeThisYearCny, closeTo(99.0, 0.01));
       expect(summary.activeCount, 3);
+
+      // Editing a future-year one-time subscription must NOT inflate this year's oneTimeThisYearCny
+      final futureOneTime = await ctrl.addItem(
+        category: ItemCategory.subscription,
+        name: '2028 长期会员',
+        expiryDate: DateTime(2028, 6, 1),
+        billingMode: SubscriptionBillingMode.oneTime,
+        price: 500,
+      );
+      await ctrl.updateItem(
+        futureOneTime.copyWith(note: '已备注', exchangeRate: double.nan, price: double.infinity),
+      );
+      final afterEdit = ctrl.subscriptionCostSummary(now: now);
+      expect(afterEdit.oneTimeThisYearCny, closeTo(99.0, 0.01));
+      final stored = ctrl.allItems.firstWhere((i) => i.id == futureOneTime.id);
+      expect(stored.price, isNull);
+      expect(stored.exchangeRate.isFinite, isTrue);
     });
   });
 }

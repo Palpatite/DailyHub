@@ -81,9 +81,7 @@ class ItemsController extends ChangeNotifier {
     for (final s in subs) {
       final cny = s.effectivePriceCny ?? 0.0;
       if (s.billingMode == SubscriptionBillingMode.oneTime) {
-        if (s.expiryDate.year == ref.year ||
-            s.purchaseDate?.year == ref.year ||
-            s.updatedAt.year == ref.year) {
+        if (s.expiryDate.year == ref.year || s.purchaseDate?.year == ref.year) {
           oneTimeYear += cny;
         }
       } else {
@@ -158,8 +156,9 @@ class ItemsController extends ChangeNotifier {
       autoRenew: autoRenew,
       price: price != null && price.isFinite && price > 0 ? price : null,
       currency: currency.trim().isEmpty ? 'CNY' : currency.trim().toUpperCase(),
-      exchangeRate:
-          exchangeRate.isFinite && exchangeRate > 0 ? exchangeRate : 1.0,
+      exchangeRate: exchangeRate.isFinite && exchangeRate > 0
+          ? exchangeRate.clamp(0.0001, 100000.0)
+          : CurrencyPreset.of(currency).defaultRateToCny,
       updatedAt: now,
     );
     _items.add(item);
@@ -200,7 +199,30 @@ class ItemsController extends ChangeNotifier {
   Future<void> updateItem(TrackedItem updated) async {
     final idx = _items.indexWhere((i) => i.id == updated.id);
     if (idx < 0) return;
-    final stamped = updated.copyWith(updatedAt: DateTime.now());
+    final cleanCurrency = updated.currency.trim().isEmpty
+        ? 'CNY'
+        : updated.currency.trim().toUpperCase();
+    final cleanPrice = updated.price != null &&
+            updated.price!.isFinite &&
+            updated.price! > 0
+        ? updated.price
+        : null;
+    final cleanRate = updated.exchangeRate.isFinite && updated.exchangeRate > 0
+        ? updated.exchangeRate.clamp(0.0001, 100000.0)
+        : CurrencyPreset.of(cleanCurrency).defaultRateToCny;
+    final stamped = updated.copyWith(
+      remindDaysBefore: updated.remindDaysBefore.clamp(0, 3650),
+      cycleDays: updated.cycleDays != null && updated.cycleDays! > 0
+          ? updated.cycleDays!.clamp(1, 3650)
+          : null,
+      clearCycleDays: updated.cycleDays == null || updated.cycleDays! <= 0,
+      billingIntervalMonths: updated.billingIntervalMonths.clamp(1, 120),
+      price: cleanPrice,
+      clearPrice: cleanPrice == null,
+      currency: cleanCurrency,
+      exchangeRate: cleanRate,
+      updatedAt: DateTime.now(),
+    );
     _items[idx] = stamped;
     if (_persist) {
       await LocalStore.writeItem(stamped);

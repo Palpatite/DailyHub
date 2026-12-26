@@ -390,11 +390,13 @@ class SyncService {
     final totalPulled = remoteHabits.length +
         remoteWeights.length +
         remoteMeals.length +
-        remoteItems.length;
+        remoteItems.length +
+        remotePersonalInfo.length;
     final totalPushed = mergedHabits.length +
         mergedWeights.length +
         mergedMeals.length +
-        mergedItems.length;
+        mergedItems.length +
+        mergedPersonalInfo.length;
 
     return SyncReport(
       pulled: totalPulled,

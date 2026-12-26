@@ -116,7 +116,7 @@ class ItemExpiryWidget : GlanceAppWidget() {
                             contentAlignment = Alignment.Center,
                         ) {
                             Drawn(
-                                WidgetDraw.text(context, "打开 DailyHub 添加药品或电子产品", 12f, style.muted, 600, width - 26f),
+                                WidgetDraw.text(context, "打开 DailyHub 添加物品与周期提醒", 12f, style.muted, 600, width - 26f),
                                 density,
                             )
                         }

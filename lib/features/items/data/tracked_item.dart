@@ -142,7 +142,8 @@ class TrackedItem {
     final p = price;
     if (p == null || !p.isFinite || p <= 0) return null;
     final rate = exchangeRate.isFinite && exchangeRate > 0 ? exchangeRate : 1.0;
-    return p * rate;
+    final result = p * rate;
+    return result.isFinite ? result : null;
   }
 
   double? get monthlyEquivalentCny {
@@ -339,12 +340,18 @@ class TrackedItem {
             ((map['billingIntervalMonths'] as num?)?.toInt() ?? 1)
                 .clamp(1, 120),
         autoRenew: (map['autoRenew'] as bool?) ?? false,
-        price: (map['price'] as num?)?.toDouble(),
+        price: () {
+          final raw = (map['price'] as num?)?.toDouble();
+          return raw != null && raw.isFinite && raw > 0 ? raw : null;
+        }(),
         currency: (map['currency'] as String?)?.isNotEmpty == true
             ? (map['currency'] as String).toUpperCase()
             : 'CNY',
-        exchangeRate: ((map['exchangeRate'] as num?)?.toDouble() ?? 1.0)
-            .clamp(0.0001, 100000.0),
+        exchangeRate: () {
+          final raw = (map['exchangeRate'] as num?)?.toDouble();
+          if (raw == null || !raw.isFinite || raw <= 0) return 1.0;
+          return raw.clamp(0.0001, 100000.0);
+        }(),
         archived: (map['archived'] as bool?) ?? false,
         updatedAt: DateTime.parse(
           (map['updatedAt'] as String?) ?? (map['expiryDate'] as String),

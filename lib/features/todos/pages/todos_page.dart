@@ -336,7 +336,7 @@ class _TodosPageState extends State<TodosPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              '暂无在管物品，可记录药品有效期与电子产品保修期',
+                              '暂无在管物品，可记录药品、电子保修、耗材换新、订阅服务与证件到期',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13,

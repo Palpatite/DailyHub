@@ -360,9 +360,13 @@ class _UrgentRow extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       onTap: onTap,
       leading: Icon(
-        item.category == ItemCategory.medicine
-            ? LucideIcons.pill
-            : LucideIcons.laptop,
+        switch (item.category) {
+          ItemCategory.medicine => LucideIcons.pill,
+          ItemCategory.electronics => LucideIcons.laptop,
+          ItemCategory.consumable => LucideIcons.repeat,
+          ItemCategory.subscription => LucideIcons.creditCard,
+          ItemCategory.document => LucideIcons.idCard,
+        },
         color: color,
         size: 19,
       ),
