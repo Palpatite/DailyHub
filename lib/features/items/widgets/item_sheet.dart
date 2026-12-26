@@ -17,6 +17,7 @@ Future<void> showItemSheet(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheetContext) => _ItemSheet(
       editing: editing,
       initialCategory: initialCategory,
@@ -38,7 +39,8 @@ class _ItemSheet extends StatefulWidget {
 }
 
 class _ItemSheetState extends State<_ItemSheet> {
-  static const _leadPresets = [7, 14, 30, 60];
+  static const _cyclePresets = [30, 60, 90, 180, 365];
+  static const _intervalPresets = [(1, '每月'), (3, '每季(3月)'), (6, '半年(6月)')];
 
   late ItemCategory _category;
   late final TextEditingController _nameCtrl;
@@ -46,11 +48,19 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final TextEditingController _locationCtrl;
   late final TextEditingController _paoCtrl;
   late final TextEditingController _channelCtrl;
+  late final TextEditingController _cycleCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _rateCtrl;
 
   late DateTime _expiryDate;
   late int _remindDays;
   DateTime? _openedDate;
   DateTime? _purchaseDate;
+  DateTime? _lastRenewedDate;
+  late SubscriptionBillingMode _billingMode;
+  late int _billingIntervalMonths;
+  late bool _autoRenew;
+  late String _currency;
   String? _nameError;
 
   @override
@@ -58,6 +68,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     super.initState();
     final e = widget.editing;
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     _category = e?.category ?? widget.initialCategory;
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _noteCtrl = TextEditingController(text: e?.note ?? '');
@@ -66,11 +77,44 @@ class _ItemSheetState extends State<_ItemSheet> {
       text: e?.paoDays != null ? '${e!.paoDays}' : '',
     );
     _channelCtrl = TextEditingController(text: e?.channel ?? '');
-    _expiryDate = e?.expiryDate ?? DateTime(now.year + 1, now.month, now.day);
-    _remindDays = e?.remindDaysBefore ?? 30;
+    _cycleCtrl = TextEditingController(
+      text: '${e?.cycleDays ?? 90}',
+    );
+    _priceCtrl = TextEditingController(
+      text: e?.price != null ? _fmtNum(e!.price!) : '',
+    );
+    _currency = e?.currency ?? 'CNY';
+    _rateCtrl = TextEditingController(
+      text: _fmtNum(e?.exchangeRate ?? CurrencyPreset.of(_currency).defaultRateToCny),
+    );
+    _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
+    _billingIntervalMonths = e?.billingIntervalMonths ?? 1;
+    _autoRenew = e?.autoRenew ?? false;
     _openedDate = e?.openedDate;
     _purchaseDate = e?.purchaseDate;
+    _lastRenewedDate = e?.lastRenewedDate ??
+        (_category == ItemCategory.consumable ? today : null);
+    _expiryDate = e?.expiryDate ?? _defaultExpiryFor(_category, today);
+    _remindDays = e?.remindDaysBefore ?? _category.defaultRemindDays;
   }
+
+  static String _fmtNum(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  static DateTime _defaultExpiryFor(ItemCategory cat, DateTime today) =>
+      switch (cat) {
+        ItemCategory.consumable => today.add(const Duration(days: 90)),
+        ItemCategory.subscription => TrackedItem.addMonthsClamped(today, 1),
+        ItemCategory.document => DateTime(today.year + 5, today.month, today.day),
+        _ => DateTime(today.year + 1, today.month, today.day),
+      };
+
+  List<int> get _leadPresets => switch (_category) {
+        ItemCategory.document => const [30, 90, 180, 365],
+        ItemCategory.subscription => const [3, 7, 14, 30],
+        ItemCategory.consumable => const [3, 7, 14, 30],
+        _ => const [7, 14, 30, 60],
+      };
 
   @override
   void dispose() {
@@ -79,14 +123,33 @@ class _ItemSheetState extends State<_ItemSheet> {
     _locationCtrl.dispose();
     _paoCtrl.dispose();
     _channelCtrl.dispose();
+    _cycleCtrl.dispose();
+    _priceCtrl.dispose();
+    _rateCtrl.dispose();
     super.dispose();
+  }
+
+  void _selectCategory(ItemCategory next) {
+    if (_category == next) return;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    setState(() {
+      _category = next;
+      if (widget.editing == null) {
+        _remindDays = next.defaultRemindDays;
+        _expiryDate = _defaultExpiryFor(next, today);
+        if (next == ItemCategory.consumable && _lastRenewedDate == null) {
+          _lastRenewedDate = today;
+        }
+      }
+    });
   }
 
   Future<DateTime?> _pickDate(DateTime initial) => showDatePicker(
         context: context,
         initialDate: initial,
-        firstDate: DateTime(2015),
-        lastDate: DateTime(2045),
+        firstDate: DateTime(2010),
+        lastDate: DateTime(2060),
       );
 
   void _applyWarrantyYears(int years) {
@@ -95,6 +158,34 @@ class _ItemSheetState extends State<_ItemSheet> {
       _purchaseDate = DateTime(base.year, base.month, base.day);
       _expiryDate = DateTime(base.year + years, base.month, base.day);
     });
+  }
+
+  void _applyConsumableCycle(int days) {
+    final base = _lastRenewedDate ?? DateTime.now();
+    final cleanBase = DateTime(base.year, base.month, base.day);
+    setState(() {
+      _cycleCtrl.text = '$days';
+      _lastRenewedDate = cleanBase;
+      _expiryDate = cleanBase.add(Duration(days: days));
+    });
+  }
+
+  void _selectCurrency(String code) {
+    final preset = CurrencyPreset.of(code);
+    setState(() {
+      _currency = preset.code;
+      _rateCtrl.text = _fmtNum(preset.defaultRateToCny);
+    });
+  }
+
+  double? get _previewCny {
+    final p = double.tryParse(_priceCtrl.text.trim());
+    if (p == null || p <= 0) return null;
+    final r = _currency == 'CNY'
+        ? 1.0
+        : (double.tryParse(_rateCtrl.text.trim()) ??
+            CurrencyPreset.of(_currency).defaultRateToCny);
+    return p * (r > 0 ? r : 1.0);
   }
 
   DateTime? get _previewEffectiveExpiry {
@@ -115,12 +206,24 @@ class _ItemSheetState extends State<_ItemSheet> {
 
   Future<void> _save() async {
     if (_nameCtrl.text.trim().isEmpty) {
-      setState(() => _nameError = '请输入物品名称');
+      setState(() => _nameError = '请输入名称');
       return;
     }
     final pao = int.tryParse(_paoCtrl.text.trim());
+    final cycle = int.tryParse(_cycleCtrl.text.trim());
+    final price = double.tryParse(_priceCtrl.text.trim());
+    final rate = _currency == 'CNY'
+        ? 1.0
+        : (double.tryParse(_rateCtrl.text.trim()) ??
+            CurrencyPreset.of(_currency).defaultRateToCny);
+
     final controller = context.read<ItemsController>();
     final editing = widget.editing;
+    final keepLocation = _category == ItemCategory.medicine ||
+        _category == ItemCategory.document;
+    final keepPrice = _category == ItemCategory.subscription ||
+        _category == ItemCategory.consumable;
+
     if (editing == null) {
       await controller.addItem(
         category: _category,
@@ -128,8 +231,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         expiryDate: _expiryDate,
         remindDaysBefore: _remindDays,
         note: _noteCtrl.text,
-        storageLocation:
-            _category == ItemCategory.medicine ? _locationCtrl.text : '',
+        storageLocation: keepLocation ? _locationCtrl.text : '',
         openedDate: _category == ItemCategory.medicine ? _openedDate : null,
         paoDays: _category == ItemCategory.medicine && pao != null && pao > 0
             ? pao
@@ -137,6 +239,23 @@ class _ItemSheetState extends State<_ItemSheet> {
         purchaseDate:
             _category == ItemCategory.electronics ? _purchaseDate : null,
         channel: _category == ItemCategory.electronics ? _channelCtrl.text : '',
+        cycleDays:
+            _category == ItemCategory.consumable && cycle != null && cycle > 0
+                ? cycle
+                : null,
+        lastRenewedDate:
+            _category == ItemCategory.consumable ? _lastRenewedDate : null,
+        billingMode: _category == ItemCategory.subscription
+            ? _billingMode
+            : SubscriptionBillingMode.monthly,
+        billingIntervalMonths: _category == ItemCategory.subscription
+            ? _billingIntervalMonths
+            : 1,
+        autoRenew:
+            _category == ItemCategory.subscription ? _autoRenew : false,
+        price: keepPrice && price != null && price > 0 ? price : null,
+        currency: _category == ItemCategory.subscription ? _currency : 'CNY',
+        exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
       );
     } else {
       await controller.updateItem(
@@ -146,9 +265,7 @@ class _ItemSheetState extends State<_ItemSheet> {
           expiryDate: _expiryDate,
           remindDaysBefore: _remindDays,
           note: _noteCtrl.text.trim(),
-          storageLocation: _category == ItemCategory.medicine
-              ? _locationCtrl.text.trim()
-              : '',
+          storageLocation: keepLocation ? _locationCtrl.text.trim() : '',
           openedDate: _category == ItemCategory.medicine ? _openedDate : null,
           clearOpenedDate:
               _category != ItemCategory.medicine || _openedDate == null,
@@ -165,54 +282,89 @@ class _ItemSheetState extends State<_ItemSheet> {
           channel: _category == ItemCategory.electronics
               ? _channelCtrl.text.trim()
               : '',
+          cycleDays:
+              _category == ItemCategory.consumable && cycle != null && cycle > 0
+                  ? cycle
+                  : null,
+          clearCycleDays: _category != ItemCategory.consumable ||
+              cycle == null ||
+              cycle <= 0,
+          lastRenewedDate:
+              _category == ItemCategory.consumable ? _lastRenewedDate : null,
+          clearLastRenewedDate: _category != ItemCategory.consumable ||
+              _lastRenewedDate == null,
+          billingMode: _category == ItemCategory.subscription
+              ? _billingMode
+              : SubscriptionBillingMode.monthly,
+          billingIntervalMonths: _category == ItemCategory.subscription
+              ? _billingIntervalMonths
+              : 1,
+          autoRenew:
+              _category == ItemCategory.subscription ? _autoRenew : false,
+          price: keepPrice && price != null && price > 0 ? price : null,
+          clearPrice: !keepPrice || price == null || price <= 0,
+          currency: _category == ItemCategory.subscription ? _currency : 'CNY',
+          exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
         ),
       );
     }
     if (!mounted) return;
     Navigator.of(context).pop();
-    AppSnackbar.success(context, editing == null ? '已添加物品并设置提醒' : '已更新物品');
+    AppSnackbar.success(
+      context,
+      editing == null ? '已添加${_category.label}并设置提醒' : '已更新${_category.label}',
+    );
   }
+
+  String get _nameHint => switch (_category) {
+        ItemCategory.medicine => '例如 布洛芬缓释胶囊、滴眼液',
+        ItemCategory.electronics => '例如 MacBook Pro、AirPods Pro',
+        ItemCategory.consumable => '例如 电动牙刷头、净水器滤芯',
+        ItemCategory.subscription => '例如 iCloud+、ChatGPT Plus、京东 Plus',
+        ItemCategory.document => '例如 护照、身份证、驾驶证',
+      };
+
+  String get _expiryLabel => switch (_category) {
+        ItemCategory.medicine => '保质期 / 有效期至',
+        ItemCategory.electronics => '保修截止日',
+        ItemCategory.consumable => '下次更换日',
+        ItemCategory.subscription =>
+          _billingMode == SubscriptionBillingMode.oneTime ? '到期截止日' : '下次续费日',
+        ItemCategory.document => '证件有效期至',
+      };
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
+    final muted = context.tokens.muted;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
-    final isMed = _category == ItemCategory.medicine;
-    final preview = _previewEffectiveExpiry;
-    final fmt = DateFormat('yyyy-MM-dd');
+    final previewExpiry = _previewEffectiveExpiry;
+    final previewCny = _previewCny;
 
-    return SafeArea(
-      top: false,
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetTitle(
-              widget.editing == null ? '新建物品' : '编辑物品',
-              subtitle: isMed ? '记录药品有效期与开封后有效天数' : '记录电子产品购买日与过保日期',
+              widget.editing == null ? '新建物品与周期提醒' : '编辑${_category.label}',
+              subtitle: '支持药品、电子保修、耗材换新、订阅费用与证件到期',
             ),
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                for (final cat in ItemCategory.values) ...[
-                  if (cat != ItemCategory.values.first)
-                    const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      selected: _category == cat,
-                      avatar: Icon(
-                        cat == ItemCategory.medicine
-                            ? LucideIcons.pill
-                            : LucideIcons.laptop,
-                        size: 16,
-                      ),
-                      label: Text(cat.label),
-                      onSelected: (_) => setState(() => _category = cat),
-                    ),
+                for (final cat in ItemCategory.values)
+                  ChoiceChip(
+                    label: Text(cat.label, style: const TextStyle(fontSize: 12.5)),
+                    selected: _category == cat,
+                    onSelected: (_) => _selectCategory(cat),
+                    visualDensity: VisualDensity.compact,
                   ),
-                ],
               ],
             ),
             const SizedBox(height: 14),
@@ -220,90 +372,285 @@ class _ItemSheetState extends State<_ItemSheet> {
               controller: _nameCtrl,
               autofocus: widget.editing == null,
               decoration: InputDecoration(
-                labelText: isMed ? '药品名称' : '设备名称',
-                hintText: isMed ? '例如 布洛芬缓释胶囊 / 人工泪液' : '例如 降噪耳机 / 笔记本电脑',
-                prefixIcon: Icon(
-                  isMed ? LucideIcons.pill : LucideIcons.laptop,
-                  size: 18,
-                ),
+                labelText: '名称',
+                hintText: _nameHint,
                 errorText: _nameError,
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onChanged: (_) {
                 if (_nameError != null) setState(() => _nameError = null);
               },
             ),
             const SizedBox(height: 12),
-            if (!isMed) ...[
+
+            // Category-specific sections
+            if (_category == ItemCategory.consumable) ...[
+              Text('更换周期（天）', style: sheetLabelStyle(context)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final d in _cyclePresets)
+                    ChoiceChip(
+                      label: Text('$d 天', style: const TextStyle(fontSize: 12)),
+                      selected: int.tryParse(_cycleCtrl.text.trim()) == d,
+                      onSelected: (_) => _applyConsumableCycle(d),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _cycleCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: '自定义周期（天）',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        final days = int.tryParse(v.trim());
+                        if (days != null && days > 0) {
+                          final base = _lastRenewedDate ?? DateTime.now();
+                          setState(() {
+                            _expiryDate = DateTime(base.year, base.month, base.day)
+                                .add(Duration(days: days));
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _priceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: '参考单价（¥，可选）',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               _DateTile(
-                icon: LucideIcons.shoppingBag,
-                label: '购买日期（可选）',
-                value: _purchaseDate == null ? '未填写' : fmt.format(_purchaseDate!),
+                icon: LucideIcons.rotateCw,
+                label: '上次更换日',
+                value: _lastRenewedDate == null
+                    ? '未设置'
+                    : DateFormat('yyyy-MM-dd').format(_lastRenewedDate!),
                 onTap: () async {
-                  final picked =
-                      await _pickDate(_purchaseDate ?? DateTime.now());
-                  if (picked != null && mounted) {
-                    setState(() => _purchaseDate = picked);
+                  final picked = await _pickDate(_lastRenewedDate ?? DateTime.now());
+                  if (picked != null) {
+                    final days = int.tryParse(_cycleCtrl.text.trim()) ?? 90;
+                    setState(() {
+                      _lastRenewedDate = picked;
+                      if (days > 0) {
+                        _expiryDate = picked.add(Duration(days: days));
+                      }
+                    });
                   }
                 },
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ActionChip(
-                      label: const Text('+1年'),
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            if (_category == ItemCategory.subscription) ...[
+              Text('计费 / 到期模式', style: sheetLabelStyle(context)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final mode in SubscriptionBillingMode.values)
+                    ChoiceChip(
+                      label: Text(mode.label, style: const TextStyle(fontSize: 12.5)),
+                      selected: _billingMode == mode,
+                      onSelected: (_) {
+                        final now = DateTime.now();
+                        final today = DateTime(now.year, now.month, now.day);
+                        setState(() {
+                          _billingMode = mode;
+                          if (widget.editing == null) {
+                            _expiryDate = switch (mode) {
+                              SubscriptionBillingMode.monthly =>
+                                TrackedItem.addMonthsClamped(today, _billingIntervalMonths),
+                              SubscriptionBillingMode.yearly =>
+                                TrackedItem.addMonthsClamped(today, 12),
+                              SubscriptionBillingMode.oneTime =>
+                                TrackedItem.addMonthsClamped(today, 3),
+                            };
+                          }
+                        });
+                      },
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => _applyWarrantyYears(1),
                     ),
-                    const SizedBox(width: 4),
-                    ActionChip(
-                      label: const Text('+2年'),
+                ],
+              ),
+              if (_billingMode == SubscriptionBillingMode.monthly) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (months, label) in _intervalPresets)
+                      ChoiceChip(
+                        label: Text(label, style: const TextStyle(fontSize: 12)),
+                        selected: _billingIntervalMonths == months,
+                        onSelected: (_) => setState(() {
+                          _billingIntervalMonths = months;
+                          if (widget.editing == null) {
+                            final now = DateTime.now();
+                            _expiryDate = TrackedItem.addMonthsClamped(
+                              DateTime(now.year, now.month, now.day),
+                              months,
+                            );
+                          }
+                        }),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              Text('币种与费用（统一折算人民币汇总）', style: sheetLabelStyle(context)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in CurrencyPreset.all)
+                    ChoiceChip(
+                      label: Text('${c.code} (${c.symbol})', style: const TextStyle(fontSize: 12)),
+                      selected: _currency == c.code,
+                      onSelected: (_) => _selectCurrency(c.code),
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => _applyWarrantyYears(2),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _priceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: '金额 (${CurrencyPreset.of(_currency).symbol})',
+                        hintText: '例如 20',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_currency != 'CNY') ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _rateCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: '折算汇率 (→¥)',
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
+                ],
+              ),
+              if (previewCny != null && _currency != 'CNY') ...[
+                const SizedBox(height: 6),
+                Text(
+                  '结算折合：约 ¥${previewCny.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+              if (_billingMode != SubscriptionBillingMode.oneTime) ...[
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    '已开启自动续费（高亮提醒防扣费）',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '到期后由你手动点击「已续费」顺延下期',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  value: _autoRenew,
+                  onChanged: (v) => setState(() => _autoRenew = v),
+                ),
+              ],
+              const SizedBox(height: 6),
+            ],
+
+            if (_category == ItemCategory.electronics) ...[
+              _DateTile(
+                icon: LucideIcons.shoppingBag,
+                label: '购买日期',
+                value: _purchaseDate == null
+                    ? '未设置'
+                    : DateFormat('yyyy-MM-dd').format(_purchaseDate!),
+                onTap: () async {
+                  final picked = await _pickDate(_purchaseDate ?? DateTime.now());
+                  if (picked != null) setState(() => _purchaseDate = picked);
+                },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final y in const [1, 2, 3])
+                    ActionChip(
+                      label: Text('保修 $y 年', style: const TextStyle(fontSize: 12)),
+                      onPressed: () => _applyWarrantyYears(y),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _channelCtrl,
+                decoration: InputDecoration(
+                  labelText: '购买渠道（可选）',
+                  hintText: '例如 京东自营、Apple Store',
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 10),
             ],
-            _DateTile(
-              icon: LucideIcons.calendarClock,
-              label: isMed ? '药品有效期至' : '保修截止日期',
-              value: fmt.format(_expiryDate),
-              onTap: () async {
-                final picked = await _pickDate(_expiryDate);
-                if (picked != null && mounted) {
-                  setState(() => _expiryDate = picked);
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '提前提醒天数',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: context.tokens.muted,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final d in _leadPresets)
-                  ChoiceChip(
-                    label: Text('$d 天'),
-                    selected: _remindDays == d,
-                    onSelected: (_) => setState(() => _remindDays = d),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (isMed) ...[
+
+            if (_category == ItemCategory.medicine) ...[
               TextField(
                 controller: _locationCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: '存放位置（可选）',
-                  hintText: '例如 客厅药箱 / 冰箱冷藏',
-                  prefixIcon: Icon(LucideIcons.mapPin, size: 18),
+                  hintText: '例如 客厅药箱、冰箱冷藏',
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 10),
@@ -315,76 +662,98 @@ class _ItemSheetState extends State<_ItemSheet> {
                       label: '开封日期',
                       value: _openedDate == null
                           ? '未开封'
-                          : fmt.format(_openedDate!),
+                          : DateFormat('yyyy-MM-dd').format(_openedDate!),
                       onTap: () async {
-                        final picked =
-                            await _pickDate(_openedDate ?? DateTime.now());
-                        if (picked != null && mounted) {
-                          setState(() => _openedDate = picked);
-                        }
+                        final picked = await _pickDate(_openedDate ?? DateTime.now());
+                        if (picked != null) setState(() => _openedDate = picked);
                       },
-                      trailing: _openedDate == null
-                          ? null
-                          : IconButton(
-                              icon: const Icon(LucideIcons.x, size: 16),
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () =>
-                                  setState(() => _openedDate = null),
-                            ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   SizedBox(
-                    width: 126,
+                    width: 120,
                     child: TextField(
                       controller: _paoCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: '开封有效',
-                        hintText: '30',
-                        suffixText: '天',
-                      ),
                       onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: '开封可用(天)',
+                        hintText: '如 30',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (preview != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  '生效到期日：${fmt.format(preview)}（取原有效期与开封后截止日较早者）',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
-                ),
-              ],
-            ] else ...[
+              const SizedBox(height: 10),
+            ],
+
+            if (_category == ItemCategory.document) ...[
               TextField(
-                controller: _channelCtrl,
-                decoration: const InputDecoration(
-                  labelText: '品牌 / 购买渠道（可选）',
-                  hintText: '例如 京东自营 / Apple 官网',
-                  prefixIcon: Icon(LucideIcons.store, size: 18),
+                controller: _locationCtrl,
+                decoration: InputDecoration(
+                  labelText: '存放位置（可选）',
+                  hintText: '例如 书房抽屉文件袋、随身钱包',
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
+              const SizedBox(height: 10),
             ],
+
+            _DateTile(
+              icon: LucideIcons.calendarClock,
+              label: _expiryLabel,
+              value: DateFormat('yyyy-MM-dd').format(_expiryDate),
+              onTap: () async {
+                final picked = await _pickDate(_expiryDate);
+                if (picked != null) setState(() => _expiryDate = picked);
+              },
+            ),
+            if (previewExpiry != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '按开封后有效天数折算，实际失效日：${DateFormat('yyyy-MM-dd').format(previewExpiry)}',
+                style: TextStyle(fontSize: 12, color: scheme.primary),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text('提前提醒天数', style: sheetLabelStyle(context)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final d in _leadPresets)
+                  ChoiceChip(
+                    label: Text('提前 $d 天', style: const TextStyle(fontSize: 12)),
+                    selected: _remindDays == d,
+                    onSelected: (_) => setState(() => _remindDays = d),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
             const SizedBox(height: 10),
             TextField(
               controller: _noteCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: '备注（可选）',
-                hintText: '序列号、用法用量等',
-                prefixIcon: Icon(LucideIcons.pencil, size: 18),
+              decoration: InputDecoration(
+                labelText: '备注 / 型号（可选）',
+                hintText: _category == ItemCategory.consumable
+                    ? '例如 适配型号、购买链接关键词'
+                    : '补充说明…',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(LucideIcons.check, size: 18),
-              label: const Text('保存'),
+              label: Text(widget.editing == null ? '保存并设置提醒' : '保存修改'),
             ),
           ],
         ),
@@ -399,55 +768,44 @@ class _DateTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
-    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final VoidCallback onTap;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 17, color: context.tokens.muted),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: context.tokens.muted,
-                    ),
-                  ),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ],
+    return Material(
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 13, color: context.tokens.muted),
+                ),
               ),
-            ),
-            if (trailing != null) trailing!,
-          ],
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

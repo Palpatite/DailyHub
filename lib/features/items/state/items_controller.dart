@@ -11,6 +11,22 @@ import 'package:uuid/uuid.dart';
 typedef ItemScheduleCallback = Future<void> Function(TrackedItem item);
 typedef ItemCancelCallback = Future<void> Function(String itemId);
 
+class SubscriptionCostSummary {
+  const SubscriptionCostSummary({
+    required this.monthlyEquivalentCny,
+    required this.annualFixedCny,
+    required this.upcoming30DaysCny,
+    required this.oneTimeThisYearCny,
+    required this.activeCount,
+  });
+
+  final double monthlyEquivalentCny;
+  final double annualFixedCny;
+  final double upcoming30DaysCny;
+  final double oneTimeThisYearCny;
+  final int activeCount;
+}
+
 class ItemsController extends ChangeNotifier {
   ItemsController({
     List<TrackedItem>? initialItems,
@@ -56,29 +72,69 @@ class ItemsController extends ChangeNotifier {
     return list;
   }
 
+  SubscriptionCostSummary subscriptionCostSummary({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final subs = activeItems(category: ItemCategory.subscription, now: ref);
+    var monthlyEq = 0.0;
+    var upcoming30 = 0.0;
+    var oneTimeYear = 0.0;
+    for (final s in subs) {
+      final cny = s.effectivePriceCny ?? 0.0;
+      if (s.billingMode == SubscriptionBillingMode.oneTime) {
+        if (s.expiryDate.year == ref.year ||
+            s.purchaseDate?.year == ref.year ||
+            s.updatedAt.year == ref.year) {
+          oneTimeYear += cny;
+        }
+      } else {
+        monthlyEq += s.monthlyEquivalentCny ?? 0.0;
+        final days = s.daysRemaining(ref);
+        if (days >= 0 && days <= 30) {
+          upcoming30 += cny;
+        }
+      }
+    }
+    return SubscriptionCostSummary(
+      monthlyEquivalentCny: monthlyEq,
+      annualFixedCny: monthlyEq * 12.0,
+      upcoming30DaysCny: upcoming30,
+      oneTimeThisYearCny: oneTimeYear,
+      activeCount: subs.length,
+    );
+  }
+
   Future<TrackedItem> addItem({
     required ItemCategory category,
     required String name,
     required DateTime expiryDate,
-    int remindDaysBefore = 30,
+    int? remindDaysBefore,
     String note = '',
     String storageLocation = '',
     DateTime? openedDate,
     int? paoDays,
     DateTime? purchaseDate,
     String channel = '',
+    int? cycleDays,
+    DateTime? lastRenewedDate,
+    SubscriptionBillingMode billingMode = SubscriptionBillingMode.monthly,
+    int billingIntervalMonths = 1,
+    bool autoRenew = false,
+    double? price,
+    String currency = 'CNY',
+    double exchangeRate = 1.0,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError('Item name cannot be empty');
     }
     final now = DateTime.now();
+    final lead = (remindDaysBefore ?? category.defaultRemindDays).clamp(0, 3650);
     final item = TrackedItem(
       id: _uuid.v4(),
       category: category,
       name: trimmed,
       expiryDate: DateTime(expiryDate.year, expiryDate.month, expiryDate.day),
-      remindDaysBefore: remindDaysBefore.clamp(0, 3650),
+      remindDaysBefore: lead,
       note: note.trim(),
       storageLocation: storageLocation.trim(),
       openedDate: openedDate == null
@@ -89,6 +145,21 @@ class ItemsController extends ChangeNotifier {
           ? null
           : DateTime(purchaseDate.year, purchaseDate.month, purchaseDate.day),
       channel: channel.trim(),
+      cycleDays: cycleDays != null && cycleDays > 0 ? cycleDays : null,
+      lastRenewedDate: lastRenewedDate == null
+          ? null
+          : DateTime(
+              lastRenewedDate.year,
+              lastRenewedDate.month,
+              lastRenewedDate.day,
+            ),
+      billingMode: billingMode,
+      billingIntervalMonths: billingIntervalMonths.clamp(1, 120),
+      autoRenew: autoRenew,
+      price: price != null && price.isFinite && price > 0 ? price : null,
+      currency: currency.trim().isEmpty ? 'CNY' : currency.trim().toUpperCase(),
+      exchangeRate:
+          exchangeRate.isFinite && exchangeRate > 0 ? exchangeRate : 1.0,
       updatedAt: now,
     );
     _items.add(item);
@@ -100,6 +171,30 @@ class ItemsController extends ChangeNotifier {
     await _safeSchedule(item);
     notifyListeners();
     return item;
+  }
+
+  Future<TrackedItem?> renewItem(String id, {DateTime? at}) async {
+    final idx = _items.indexWhere((i) => i.id == id);
+    if (idx < 0) return null;
+    final current = _items[idx];
+    if (!current.canRenew) return null;
+    final ref = at ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    final nextExpiry = current.nextExpiryAfterRenew(today);
+    final updated = current.copyWith(
+      lastRenewedDate: today,
+      expiryDate: nextExpiry,
+      updatedAt: DateTime.now(),
+    );
+    _items[idx] = updated;
+    if (_persist) {
+      await LocalStore.writeItem(updated);
+      unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
+    }
+    await _safeSchedule(updated);
+    notifyListeners();
+    return updated;
   }
 
   Future<void> updateItem(TrackedItem updated) async {

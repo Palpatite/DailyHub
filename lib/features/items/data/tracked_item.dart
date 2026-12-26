@@ -1,15 +1,76 @@
 enum ItemCategory {
   medicine,
-  electronics;
+  electronics,
+  consumable,
+  subscription,
+  document;
 
   String get label => switch (this) {
         ItemCategory.medicine => '药品',
         ItemCategory.electronics => '电子产品',
+        ItemCategory.consumable => '耗材换新',
+        ItemCategory.subscription => '订阅服务',
+        ItemCategory.document => '证件到期',
+      };
+
+  String get shortLabel => switch (this) {
+        ItemCategory.medicine => '药品',
+        ItemCategory.electronics => '电子',
+        ItemCategory.consumable => '耗材',
+        ItemCategory.subscription => '订阅',
+        ItemCategory.document => '证件',
+      };
+
+  int get defaultRemindDays => switch (this) {
+        ItemCategory.medicine => 30,
+        ItemCategory.electronics => 30,
+        ItemCategory.consumable => 7,
+        ItemCategory.subscription => 7,
+        ItemCategory.document => 180,
       };
 
   static ItemCategory fromName(String? raw) => ItemCategory.values.firstWhere(
         (e) => e.name == raw,
         orElse: () => ItemCategory.medicine,
+      );
+}
+
+enum SubscriptionBillingMode {
+  monthly,
+  yearly,
+  oneTime;
+
+  String get label => switch (this) {
+        SubscriptionBillingMode.monthly => '按月循环',
+        SubscriptionBillingMode.yearly => '按年循环',
+        SubscriptionBillingMode.oneTime => '用完为止',
+      };
+
+  static SubscriptionBillingMode fromName(String? raw) =>
+      SubscriptionBillingMode.values.firstWhere(
+        (e) => e.name == raw,
+        orElse: () => SubscriptionBillingMode.monthly,
+      );
+}
+
+class CurrencyPreset {
+  const CurrencyPreset(this.code, this.symbol, this.defaultRateToCny);
+
+  final String code;
+  final String symbol;
+  final double defaultRateToCny;
+
+  static const all = [
+    CurrencyPreset('CNY', '¥', 1.0),
+    CurrencyPreset('USD', r'$', 7.25),
+    CurrencyPreset('HKD', r'HK$', 0.93),
+    CurrencyPreset('EUR', '€', 7.85),
+    CurrencyPreset('JPY', 'JP¥', 0.048),
+  ];
+
+  static CurrencyPreset of(String code) => all.firstWhere(
+        (c) => c.code == code.toUpperCase(),
+        orElse: () => all.first,
       );
 }
 
@@ -38,6 +99,14 @@ class TrackedItem {
     this.paoDays,
     this.purchaseDate,
     this.channel = '',
+    this.cycleDays,
+    this.lastRenewedDate,
+    this.billingMode = SubscriptionBillingMode.monthly,
+    this.billingIntervalMonths = 1,
+    this.autoRenew = false,
+    this.price,
+    this.currency = 'CNY',
+    this.exchangeRate = 1.0,
     this.archived = false,
     required this.updatedAt,
     this.deletedAt,
@@ -54,6 +123,14 @@ class TrackedItem {
   final int? paoDays;
   final DateTime? purchaseDate;
   final String channel;
+  final int? cycleDays;
+  final DateTime? lastRenewedDate;
+  final SubscriptionBillingMode billingMode;
+  final int billingIntervalMonths;
+  final bool autoRenew;
+  final double? price;
+  final String currency;
+  final double exchangeRate;
   final bool archived;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -61,7 +138,61 @@ class TrackedItem {
   bool get isDeleted => deletedAt != null;
   bool get isActive => !archived && !isDeleted;
 
+  double? get effectivePriceCny {
+    final p = price;
+    if (p == null || !p.isFinite || p <= 0) return null;
+    final rate = exchangeRate.isFinite && exchangeRate > 0 ? exchangeRate : 1.0;
+    return p * rate;
+  }
+
+  double? get monthlyEquivalentCny {
+    if (category != ItemCategory.subscription) return null;
+    final cny = effectivePriceCny;
+    if (cny == null) return null;
+    return switch (billingMode) {
+      SubscriptionBillingMode.monthly =>
+        cny / (billingIntervalMonths <= 0 ? 1 : billingIntervalMonths),
+      SubscriptionBillingMode.yearly => cny / 12.0,
+      SubscriptionBillingMode.oneTime => null,
+    };
+  }
+
+  bool get canRenew => switch (category) {
+        ItemCategory.consumable => (cycleDays ?? 0) > 0,
+        ItemCategory.subscription =>
+          billingMode != SubscriptionBillingMode.oneTime,
+        _ => false,
+      };
+
   static DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  static DateTime addMonthsClamped(DateTime date, int months) {
+    final totalMonths = date.year * 12 + (date.month - 1) + months;
+    final targetYear = totalMonths ~/ 12;
+    final targetMonth = totalMonths % 12 + 1;
+    final maxDay = DateTime(targetYear, targetMonth + 1, 0).day;
+    final targetDay = date.day > maxDay ? maxDay : date.day;
+    return DateTime(targetYear, targetMonth, targetDay);
+  }
+
+  DateTime nextExpiryAfterRenew([DateTime? at]) {
+    final today = _dateOnly(at ?? DateTime.now());
+    if (category == ItemCategory.consumable) {
+      final days = (cycleDays ?? 90).clamp(1, 3650);
+      return today.add(Duration(days: days));
+    }
+    if (category == ItemCategory.subscription) {
+      final current = _dateOnly(expiryDate);
+      final base = current.isAfter(today) ? current : today;
+      return switch (billingMode) {
+        SubscriptionBillingMode.monthly =>
+          addMonthsClamped(base, billingIntervalMonths.clamp(1, 120)),
+        SubscriptionBillingMode.yearly => addMonthsClamped(base, 12),
+        SubscriptionBillingMode.oneTime => current,
+      };
+    }
+    return _dateOnly(expiryDate);
+  }
 
   /// Effective expiry date: for medicines with both [openedDate] and positive
   /// [paoDays], takes `min(expiryDate, openedDate + paoDays)`.
@@ -108,6 +239,17 @@ class TrackedItem {
     DateTime? purchaseDate,
     bool clearPurchaseDate = false,
     String? channel,
+    int? cycleDays,
+    bool clearCycleDays = false,
+    DateTime? lastRenewedDate,
+    bool clearLastRenewedDate = false,
+    SubscriptionBillingMode? billingMode,
+    int? billingIntervalMonths,
+    bool? autoRenew,
+    double? price,
+    bool clearPrice = false,
+    String? currency,
+    double? exchangeRate,
     bool? archived,
     DateTime? updatedAt,
     DateTime? deletedAt,
@@ -126,6 +268,17 @@ class TrackedItem {
         purchaseDate:
             clearPurchaseDate ? null : (purchaseDate ?? this.purchaseDate),
         channel: channel ?? this.channel,
+        cycleDays: clearCycleDays ? null : (cycleDays ?? this.cycleDays),
+        lastRenewedDate: clearLastRenewedDate
+            ? null
+            : (lastRenewedDate ?? this.lastRenewedDate),
+        billingMode: billingMode ?? this.billingMode,
+        billingIntervalMonths:
+            billingIntervalMonths ?? this.billingIntervalMonths,
+        autoRenew: autoRenew ?? this.autoRenew,
+        price: clearPrice ? null : (price ?? this.price),
+        currency: currency ?? this.currency,
+        exchangeRate: exchangeRate ?? this.exchangeRate,
         archived: archived ?? this.archived,
         updatedAt: updatedAt ?? this.updatedAt,
         deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
@@ -145,6 +298,15 @@ class TrackedItem {
         if (purchaseDate != null)
           'purchaseDate': _dateOnly(purchaseDate!).toIso8601String(),
         'channel': channel,
+        if (cycleDays != null) 'cycleDays': cycleDays,
+        if (lastRenewedDate != null)
+          'lastRenewedDate': _dateOnly(lastRenewedDate!).toIso8601String(),
+        'billingMode': billingMode.name,
+        'billingIntervalMonths': billingIntervalMonths,
+        'autoRenew': autoRenew,
+        if (price != null) 'price': price,
+        'currency': currency,
+        'exchangeRate': exchangeRate,
         'archived': archived,
         'updatedAt': updatedAt.toIso8601String(),
         if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
@@ -167,6 +329,22 @@ class TrackedItem {
             ? DateTime.tryParse(map['purchaseDate'] as String)
             : null,
         channel: (map['channel'] as String?) ?? '',
+        cycleDays: (map['cycleDays'] as num?)?.toInt(),
+        lastRenewedDate: map['lastRenewedDate'] is String
+            ? DateTime.tryParse(map['lastRenewedDate'] as String)
+            : null,
+        billingMode:
+            SubscriptionBillingMode.fromName(map['billingMode'] as String?),
+        billingIntervalMonths:
+            ((map['billingIntervalMonths'] as num?)?.toInt() ?? 1)
+                .clamp(1, 120),
+        autoRenew: (map['autoRenew'] as bool?) ?? false,
+        price: (map['price'] as num?)?.toDouble(),
+        currency: (map['currency'] as String?)?.isNotEmpty == true
+            ? (map['currency'] as String).toUpperCase()
+            : 'CNY',
+        exchangeRate: ((map['exchangeRate'] as num?)?.toDouble() ?? 1.0)
+            .clamp(0.0001, 100000.0),
         archived: (map['archived'] as bool?) ?? false,
         updatedAt: DateTime.parse(
           (map['updatedAt'] as String?) ?? (map['expiryDate'] as String),
