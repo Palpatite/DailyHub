@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -36,8 +37,10 @@ class _MealSheet extends StatefulWidget {
 class _MealSheetState extends State<_MealSheet> {
   late MealType _mealType;
   late final TextEditingController _descCtrl;
+  late final TextEditingController _calCtrl;
   late DateTime _eatenAt;
   late String _photoPath;
+  late String _photoHash;
   String? _error;
 
   @override
@@ -47,7 +50,11 @@ class _MealSheetState extends State<_MealSheet> {
     _eatenAt = e?.eatenAt ?? DateTime.now();
     _mealType = e?.mealType ?? _guessMealType(_eatenAt.hour);
     _descCtrl = TextEditingController(text: e?.description ?? '');
+    _calCtrl = TextEditingController(
+      text: e?.calories != null ? '${e!.calories}' : '',
+    );
     _photoPath = e?.photoPath ?? '';
+    _photoHash = e?.photoHash ?? '';
   }
 
   static MealType _guessMealType(int hour) {
@@ -60,6 +67,7 @@ class _MealSheetState extends State<_MealSheet> {
   @override
   void dispose() {
     _descCtrl.dispose();
+    _calCtrl.dispose();
     super.dispose();
   }
 
@@ -90,19 +98,24 @@ class _MealSheetState extends State<_MealSheet> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
+      final bytes = await File(picked.path).readAsBytes();
+      final digest = sha256.convert(bytes).toString();
       final root = await appDataDir();
       final mealsDir = Directory('${root.path}/meals');
       if (!mealsDir.existsSync()) mealsDir.createSync(recursive: true);
       final dot = picked.path.lastIndexOf('.');
       final ext = dot > 0 && dot > picked.path.length - 6
-          ? picked.path.substring(dot)
+          ? picked.path.substring(dot).toLowerCase()
           : '.jpg';
-      final dest =
-          '${mealsDir.path}/meal_${DateTime.now().millisecondsSinceEpoch}$ext';
-      await File(picked.path).copy(dest);
+      final dest = '${mealsDir.path}/meal_${digest.substring(0, 16)}$ext';
+      final target = File(dest);
+      if (!target.existsSync()) {
+        await target.writeAsBytes(bytes, flush: true);
+      }
       if (!mounted) return;
       setState(() {
         _photoPath = dest;
+        _photoHash = digest;
         _error = null;
       });
     } catch (_) {
@@ -115,22 +128,33 @@ class _MealSheetState extends State<_MealSheet> {
       setState(() => _error = '请输入饮食内容或附上一张图片');
       return;
     }
+    final calText = _calCtrl.text.trim();
+    final parsedCal = calText.isEmpty ? null : int.tryParse(calText);
+    if (calText.isNotEmpty && (parsedCal == null || parsedCal <= 0 || parsedCal > 20000)) {
+      setState(() => _error = '请输入有效的热量数值（1 ~ 20000 kcal）');
+      return;
+    }
     final controller = context.read<MealsController>();
     final editing = widget.editing;
     if (editing == null) {
       await controller.addMeal(
         mealType: _mealType,
         description: _descCtrl.text,
+        calories: parsedCal,
         eatenAt: _eatenAt,
         photoPath: _photoPath,
+        photoHash: _photoHash,
       );
     } else {
       await controller.updateMeal(
         editing.id,
         mealType: _mealType,
         description: _descCtrl.text,
+        calories: parsedCal,
+        clearCalories: parsedCal == null,
         eatenAt: _eatenAt,
         photoPath: _photoPath,
+        photoHash: _photoPath.isEmpty ? '' : _photoHash,
       );
     }
     if (!mounted) return;
@@ -177,6 +201,20 @@ class _MealSheetState extends State<_MealSheet> {
                 hintText: '例如 杂粮饭 + 清炒西兰花 + 煎鸡胸',
                 prefixIcon: const Icon(LucideIcons.utensils, size: 18),
                 errorText: _error,
+              ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _calCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '热量（可选）',
+                hintText: '例如 520',
+                prefixIcon: Icon(LucideIcons.flame, size: 18),
+                suffixText: 'kcal',
               ),
               onChanged: (_) {
                 if (_error != null) setState(() => _error = null);
@@ -251,7 +289,10 @@ class _MealSheetState extends State<_MealSheet> {
                     right: 6,
                     child: IconButton.filledTonal(
                       icon: const Icon(LucideIcons.x, size: 16),
-                      onPressed: () => setState(() => _photoPath = ''),
+                      onPressed: () => setState(() {
+                        _photoPath = '';
+                        _photoHash = '';
+                      }),
                     ),
                   ),
                 ],

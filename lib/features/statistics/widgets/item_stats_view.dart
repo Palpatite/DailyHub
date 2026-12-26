@@ -223,8 +223,8 @@ class _Next12MonthsBars extends StatelessWidget {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              interval: 1,
-              reservedSize: 26,
+              interval: math.max(1, (maxCount / 4).ceil()).toDouble(),
+              reservedSize: 28,
               getTitlesWidget: (v, _) => Text(
                 v.toInt().toString(),
                 style: TextStyle(fontSize: 10, color: context.tokens.muted),

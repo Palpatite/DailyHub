@@ -15,11 +15,25 @@ class MealsController extends ChangeNotifier {
   }
 
   static const _uuid = Uuid();
+  static const dailyCalorieGoalKey = 'dailyCalorieGoal';
+
   final bool _persist;
   List<MealEntry> _entries = [];
+  int _dailyCalorieGoal = 0;
 
   List<MealEntry> get entries =>
       _entries.where((e) => !e.isDeleted).toList(growable: false);
+
+  int get dailyCalorieGoal => _dailyCalorieGoal;
+
+  Future<void> setDailyCalorieGoal(int kcal) async {
+    final clamped = kcal.clamp(0, 20000);
+    _dailyCalorieGoal = clamped;
+    if (_persist) {
+      await LocalStore.writeSetting(dailyCalorieGoalKey, clamped);
+    }
+    notifyListeners();
+  }
 
   static DateTime _dayOf(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
@@ -29,6 +43,9 @@ class MealsController extends ChangeNotifier {
   }
 
   int countOnDay(DateTime day) => entriesOnDay(day).length;
+
+  int caloriesOnDay(DateTime day) => entriesOnDay(day)
+      .fold<int>(0, (sum, e) => sum + (e.calories ?? 0));
 
   Map<DateTime, List<MealEntry>> entriesByDay() {
     final grouped = <DateTime, List<MealEntry>>{};
@@ -49,6 +66,24 @@ class MealsController extends ChangeNotifier {
     return map;
   }
 
+  Map<DateTime, int> dailyCaloriesInYear(int year) {
+    final map = <DateTime, int>{};
+    for (final e in inYear(year)) {
+      final cal = e.calories ?? 0;
+      if (cal > 0) {
+        map[e.day] = (map[e.day] ?? 0) + cal;
+      }
+    }
+    return map;
+  }
+
+  double? averageDailyCaloriesInYear(int year) {
+    final daily = dailyCaloriesInYear(year);
+    if (daily.isEmpty) return null;
+    final total = daily.values.fold<int>(0, (a, b) => a + b);
+    return total / daily.length;
+  }
+
   Map<MealType, int> typeCountsInYear(int year) {
     final counts = {for (final t in MealType.values) t: 0};
     for (final e in inYear(year)) {
@@ -57,12 +92,36 @@ class MealsController extends ChangeNotifier {
     return counts;
   }
 
+  Map<MealType, int> caloriesByTypeInYear(int year) {
+    final totals = {for (final t in MealType.values) t: 0};
+    for (final e in inYear(year)) {
+      totals[e.mealType] = (totals[e.mealType] ?? 0) + (e.calories ?? 0);
+    }
+    return totals;
+  }
+
   Map<int, int> monthlyCounts(int year) {
     final counts = {for (var m = 1; m <= 12; m++) m: 0};
     for (final e in inYear(year)) {
       counts[e.eatenAt.month] = (counts[e.eatenAt.month] ?? 0) + 1;
     }
     return counts;
+  }
+
+  int longestStreakInYear(int year) {
+    final days = dailyCountsInYear(year).keys.toList()..sort();
+    if (days.isEmpty) return 0;
+    var best = 1;
+    var run = 1;
+    for (var i = 1; i < days.length; i++) {
+      if (days[i].difference(days[i - 1]).inDays == 1) {
+        run++;
+        if (run > best) best = run;
+      } else {
+        run = 1;
+      }
+    }
+    return best;
   }
 
   int currentStreak([DateTime? today]) {
@@ -82,8 +141,10 @@ class MealsController extends ChangeNotifier {
   Future<MealEntry> addMeal({
     required MealType mealType,
     required String description,
+    int? calories,
     DateTime? eatenAt,
     String photoPath = '',
+    String photoHash = '',
   }) async {
     final trimmed = description.trim();
     if (trimmed.isEmpty && photoPath.trim().isEmpty) {
@@ -95,7 +156,9 @@ class MealsController extends ChangeNotifier {
       eatenAt: eatenAt ?? now,
       mealType: mealType,
       description: trimmed,
+      calories: calories != null && calories > 0 ? calories : null,
       photoPath: photoPath.trim(),
+      photoHash: photoHash.trim(),
       updatedAt: now,
     );
     _entries.add(entry);
@@ -109,16 +172,22 @@ class MealsController extends ChangeNotifier {
     String id, {
     MealType? mealType,
     String? description,
+    int? calories,
+    bool clearCalories = false,
     DateTime? eatenAt,
     String? photoPath,
+    String? photoHash,
   }) async {
     final idx = _entries.indexWhere((e) => e.id == id);
     if (idx < 0) return;
     final updated = _entries[idx].copyWith(
       mealType: mealType,
       description: description?.trim(),
+      calories: calories != null && calories > 0 ? calories : null,
+      clearCalories: clearCalories || (calories != null && calories <= 0),
       eatenAt: eatenAt,
       photoPath: photoPath?.trim(),
+      photoHash: photoHash?.trim(),
       updatedAt: DateTime.now(),
     );
     _entries[idx] = updated;
@@ -140,6 +209,7 @@ class MealsController extends ChangeNotifier {
   void reload({bool notify = true}) {
     if (!_persist) return;
     _entries = LocalStore.readMeals();
+    _dailyCalorieGoal = LocalStore.setting(dailyCalorieGoalKey, 0);
     _sort();
     if (notify) notifyListeners();
   }

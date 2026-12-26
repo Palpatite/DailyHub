@@ -304,12 +304,17 @@ class _MealTodayCard extends StatelessWidget {
     final accent = scheme.secondary;
     final now = AppClock.now();
     final todayMeals = controller.entriesOnDay(now);
+    final todayCal = controller.caloriesOnDay(now);
+    final calGoal = controller.dailyCalorieGoal;
     final latest = todayMeals.isNotEmpty
         ? todayMeals.first
         : (controller.entries.isNotEmpty ? controller.entries.first : null);
 
+    final calPart = todayCal > 0
+        ? (calGoal > 0 ? ' · $todayCal / $calGoal kcal' : ' · $todayCal kcal')
+        : '';
     final subtitle = todayMeals.isNotEmpty
-        ? '今日已记 ${todayMeals.length} 餐 · ${todayMeals.first.mealType.label}：${todayMeals.first.description}'
+        ? '今日已记 ${todayMeals.length} 餐$calPart · ${todayMeals.first.mealType.label}：${todayMeals.first.description}'
         : (latest != null
             ? '今日暂未记录 · 最近：${latest.mealType.label} ${latest.description}'
             : '今日暂未记录 · 点右侧 + 添加');
@@ -368,6 +373,21 @@ class _MealTodayCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (calGoal > 0) ...[
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: (todayCal / calGoal).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    backgroundColor:
+                        scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                    color: todayCal > calGoal
+                        ? context.tokens.warning
+                        : accent,
+                  ),
+                ),
+              ],
               if (!compact) ...[
                 const SizedBox(height: 14),
                 _MiniMealStrip(

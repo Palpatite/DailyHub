@@ -22,7 +22,7 @@ class WeightStatsView extends StatelessWidget {
     final controller = context.watch<WeightController>();
     final accent = context.colors.primary;
     final entries = controller.inYear(year);
-    final latest = controller.latest;
+    final latest = controller.latestInYear(year);
     final avg = controller.averageInYear(year);
     final minV = controller.minInYear(year);
     final maxV = controller.maxInYear(year);

@@ -697,6 +697,10 @@ class HabitsController extends ChangeNotifier {
     }
   }
 
+  @visibleForTesting
+  Future<void> applyBackupForTest(BackupData data, {required bool replace}) =>
+      _applyBackup(data, replace: replace);
+
   Future<void> _applyBackup(BackupData data, {required bool replace}) async {
     if (replace) {
       await BackupService.safetyCopy();
@@ -728,9 +732,15 @@ class HabitsController extends ChangeNotifier {
     final focus = known(LocalStore.readFocusSessions(), (f) => f.id);
     final todos = known(LocalStore.readTodos(), (t) => t.id);
     final tags = known(LocalStore.readTodoTags(), (t) => t.id);
-    final weights = known(LocalStore.readWeights(), (w) => w.id);
-    final meals = known(LocalStore.readMeals(), (m) => m.id);
-    final items = known(LocalStore.readItems(), (i) => i.id);
+    final weightsById = replace
+        ? const <String, DateTime>{}
+        : {for (final w in LocalStore.readWeights()) w.id: w.updatedAt};
+    final mealsById = replace
+        ? const <String, DateTime>{}
+        : {for (final m in LocalStore.readMeals()) m.id: m.updatedAt};
+    final itemsById = replace
+        ? const <String, DateTime>{}
+        : {for (final i in LocalStore.readItems()) i.id: i.updatedAt};
     for (final category in data.categories) {
       if (categories.contains(category.id)) continue;
       replace
@@ -750,13 +760,22 @@ class HabitsController extends ChangeNotifier {
       if (!tags.contains(tag.id)) await LocalStore.writeTodoTag(tag);
     }
     for (final weight in data.weights) {
-      if (!weights.contains(weight.id)) await LocalStore.writeWeight(weight);
+      final existing = weightsById[weight.id];
+      if (existing == null || weight.updatedAt.isAfter(existing)) {
+        await LocalStore.writeWeight(weight);
+      }
     }
     for (final meal in data.meals) {
-      if (!meals.contains(meal.id)) await LocalStore.writeMeal(meal);
+      final existing = mealsById[meal.id];
+      if (existing == null || meal.updatedAt.isAfter(existing)) {
+        await LocalStore.writeMeal(meal);
+      }
     }
     for (final item in data.items) {
-      if (!items.contains(item.id)) await LocalStore.writeItem(item);
+      final existing = itemsById[item.id];
+      if (existing == null || item.updatedAt.isAfter(existing)) {
+        await LocalStore.writeItem(item);
+      }
     }
     if (replace) {
       for (final entry in data.settings.entries) {

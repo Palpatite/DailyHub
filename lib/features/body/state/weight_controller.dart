@@ -51,6 +51,11 @@ class WeightController extends ChangeNotifier {
   List<WeightEntry> inYear(int year) =>
       inRange(DateTime(year, 1, 1), DateTime(year, 12, 31, 23, 59, 59, 999));
 
+  WeightEntry? latestInYear(int year) {
+    final list = inYear(year);
+    return list.isEmpty ? null : list.last;
+  }
+
   double? averageInYear(int year) {
     final list = inYear(year);
     if (list.isEmpty) return null;
