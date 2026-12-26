@@ -7,6 +7,7 @@ import 'package:daily_hub/features/items/data/tracked_item.dart';
 import 'package:daily_hub/features/items/state/items_controller.dart';
 import 'package:daily_hub/features/items/widgets/expiry_banner.dart';
 import 'package:daily_hub/features/settings/state/settings_controller.dart';
+import 'package:daily_hub/features/settings/state/sync_controller.dart';
 import 'package:daily_hub/features/tools/data/opened_document.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +40,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => MealsController()),
           ChangeNotifierProvider(create: (_) => HabitsController()),
           ChangeNotifierProvider.value(value: items),
+          ChangeNotifierProvider(create: (_) => SyncController()),
         ],
         child: const DailyHubApp(),
       ),
@@ -65,6 +67,8 @@ void main() {
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
     expect(find.text('外观与主题'), findsOneWidget);
+    expect(find.text('S3 云端同步'), findsOneWidget);
+    expect(find.text('去配置'), findsOneWidget);
 
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
@@ -86,6 +90,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => MealsController()),
           ChangeNotifierProvider(create: (_) => HabitsController()),
           ChangeNotifierProvider(create: (_) => ItemsController()),
+          ChangeNotifierProvider(create: (_) => SyncController()),
         ],
         child: const DailyHubApp(initialDocument: initialDoc),
       ),

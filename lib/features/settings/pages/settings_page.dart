@@ -2,6 +2,7 @@ import 'package:daily_hub/app/theme/app_palette.dart';
 import 'package:daily_hub/app/theme/app_tokens.dart';
 import 'package:daily_hub/core/widgets/hub_card.dart';
 import 'package:daily_hub/features/settings/state/settings_controller.dart';
+import 'package:daily_hub/features/settings/widgets/s3_sync_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -104,33 +105,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              HubCard(
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.cloud, size: 18, color: accent),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'S3 云端同步',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '将在 M4 里程碑接入（支持启动自动同步与定时同步，当前数据结构已完整预埋）。',
-                            style: TextStyle(fontSize: 12, color: tokens.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const S3SyncCard(),
             ],
           ),
         ),
