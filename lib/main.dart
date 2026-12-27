@@ -29,6 +29,7 @@ import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/widgets/day_actions_sheet.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/packing/state/packing_lists_controller.dart';
 import 'package:streak/features/personal_info/state/personal_info_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
@@ -211,6 +212,7 @@ void _run() {
         ),
         ChangeNotifierProvider(create: (_) => MarkdownTodosController()),
         ChangeNotifierProvider(create: (_) => PersonalInfoController()),
+        ChangeNotifierProvider(create: (_) => PackingListsController()),
         ChangeNotifierProvider(create: (_) => SyncController()),
         ChangeNotifierProvider(
           create: (context) {

@@ -117,6 +117,7 @@ class TrackedItem {
     this.iconKey = '',
     this.photoPath = '',
     this.photoHash = '',
+    this.documentNumber = '',
     this.archived = false,
     this.archivedAt,
     this.archiveRetentionDays,
@@ -147,6 +148,7 @@ class TrackedItem {
   final String iconKey;
   final String photoPath;
   final String photoHash;
+  final String documentNumber;
   final bool archived;
   final DateTime? archivedAt;
   final int? archiveRetentionDays;
@@ -156,6 +158,8 @@ class TrackedItem {
   bool get isDeleted => deletedAt != null;
   bool get isActive => !archived && !isDeleted;
   bool get hasPhoto => photoPath.trim().isNotEmpty;
+  bool get hasDocumentNumber =>
+      category == ItemCategory.document && documentNumber.trim().isNotEmpty;
 
   int effectiveRetentionDays(int defaultRetentionDays) =>
       (archiveRetentionDays ?? defaultRetentionDays).clamp(1, 3650);
@@ -288,6 +292,7 @@ class TrackedItem {
     String? iconKey,
     String? photoPath,
     String? photoHash,
+    String? documentNumber,
     bool? archived,
     DateTime? archivedAt,
     bool clearArchivedAt = false,
@@ -325,6 +330,7 @@ class TrackedItem {
         iconKey: iconKey ?? this.iconKey,
         photoPath: photoPath ?? this.photoPath,
         photoHash: photoHash ?? this.photoHash,
+        documentNumber: documentNumber ?? this.documentNumber,
         archived: archived ?? this.archived,
         archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
         archiveRetentionDays: clearArchiveRetentionDays
@@ -361,6 +367,7 @@ class TrackedItem {
         if (iconKey.isNotEmpty) 'iconKey': iconKey,
         if (photoPath.isNotEmpty) 'photoPath': photoPath,
         if (photoHash.isNotEmpty) 'photoHash': photoHash,
+        if (documentNumber.isNotEmpty) 'documentNumber': documentNumber,
         'archived': archived,
         if (archivedAt != null) 'archivedAt': archivedAt!.toIso8601String(),
         if (archiveRetentionDays != null)
@@ -412,6 +419,7 @@ class TrackedItem {
         iconKey: (map['iconKey'] as String?) ?? '',
         photoPath: (map['photoPath'] as String?) ?? '',
         photoHash: (map['photoHash'] as String?) ?? '',
+        documentNumber: (map['documentNumber'] as String?) ?? '',
         archived: (map['archived'] as bool?) ?? false,
         archivedAt: map['archivedAt'] is String
             ? DateTime.tryParse(map['archivedAt'] as String)

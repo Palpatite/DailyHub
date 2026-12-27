@@ -11,6 +11,7 @@ import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/icons/habit_glyph.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/utils/biometric_guard.dart';
 import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/photo_viewer.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
@@ -22,7 +23,12 @@ Future<void> showItemSheet(
   BuildContext context, {
   TrackedItem? editing,
   ItemCategory initialCategory = ItemCategory.medicine,
+  bool biometricVerified = false,
 }) async {
+  if (editing != null && editing.hasDocumentNumber && !biometricVerified) {
+    final ok = await BiometricGuard.verify('验证指纹以查看或修改证件信息');
+    if (!ok || !context.mounted) return;
+  }
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -65,6 +71,8 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final TextEditingController _remindCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _rateCtrl;
+  late final TextEditingController _docNumberCtrl;
+  bool _showDocNumber = false;
 
   late DateTime _expiryDate;
   late int _remindDays;
@@ -115,6 +123,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         e?.exchangeRate ?? CurrencyPreset.of(_currency).defaultRateToCny,
       ),
     );
+    _docNumberCtrl = TextEditingController(text: e?.documentNumber ?? '');
     _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
     _autoRenew = e?.autoRenew ?? false;
     _iconKey = e?.iconKey ?? '';
@@ -165,6 +174,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     _remindCtrl.dispose();
     _priceCtrl.dispose();
     _rateCtrl.dispose();
+    _docNumberCtrl.dispose();
     super.dispose();
   }
 
@@ -397,6 +407,8 @@ class _ItemSheetState extends State<_ItemSheet> {
         iconKey: _iconKey,
         photoPath: _photoPath,
         photoHash: _photoPath.isEmpty ? '' : _photoHash,
+        documentNumber:
+            _category == ItemCategory.document ? _docNumberCtrl.text : '',
       );
     } else {
       await controller.updateItem(
@@ -449,6 +461,9 @@ class _ItemSheetState extends State<_ItemSheet> {
           iconKey: _iconKey,
           photoPath: _photoPath,
           photoHash: _photoPath.isEmpty ? '' : _photoHash,
+          documentNumber: _category == ItemCategory.document
+              ? _docNumberCtrl.text.trim()
+              : '',
         ),
       );
     }
@@ -1047,6 +1062,27 @@ class _ItemSheetState extends State<_ItemSheet> {
             ],
 
             if (_category == ItemCategory.document) ...[
+              TextField(
+                controller: _docNumberCtrl,
+                obscureText: !_showDocNumber,
+                decoration: InputDecoration(
+                  labelText: '证件号码 / 卡号（默认隐藏，指纹查看/复制）',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: _showDocNumber ? '隐藏号码' : '显示号码',
+                    icon: Icon(
+                      _showDocNumber ? LucideIcons.eyeOff : LucideIcons.eye,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showDocNumber = !_showDocNumber),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: _locationCtrl,
                 decoration: InputDecoration(

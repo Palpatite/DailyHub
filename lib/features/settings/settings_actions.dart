@@ -23,6 +23,7 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/packing/state/packing_lists_controller.dart';
 import 'package:streak/features/personal_info/state/personal_info_controller.dart';
 import 'package:streak/features/room/state/room_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
@@ -97,6 +98,7 @@ class SettingsActions {
       context.read<WeightController>().reload();
       context.read<MealsController>().reload();
       context.read<PersonalInfoController>().reload();
+      context.read<PackingListsController>().reload();
       final items = context.read<ItemsController>();
       items.reload();
       await items.syncAllNotifications();
@@ -161,6 +163,7 @@ class SettingsActions {
     context.read<WeightController>().reload();
     context.read<MealsController>().reload();
     context.read<PersonalInfoController>().reload();
+    context.read<PackingListsController>().reload();
     final items = context.read<ItemsController>();
     items.reload();
     await items.syncAllNotifications();
@@ -427,6 +430,7 @@ class SettingsActions {
     context.read<MealsController>().reload();
     context.read<ItemsController>().reload();
     context.read<PersonalInfoController>().reload();
+    context.read<PackingListsController>().reload();
     await context.read<MarkdownTodosController>().unbind();
     if (!context.mounted) return;
     await context.read<SettingsController>().reloadFromStore();

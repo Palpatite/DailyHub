@@ -12,6 +12,7 @@ import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/features/packing/data/packing_list.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/services/s3/s3_client.dart';
 import 'package:streak/services/s3/s3_config.dart';
@@ -119,6 +120,8 @@ class SyncService {
         .toList();
     final remotePersonalInfo =
         parseList(remote['personalInfo'], PersonalInfoEntry.fromMap);
+    final remotePackingLists =
+        parseList(remote['packingLists'], PackingList.fromMap);
     final remoteDeleted = parseStamps(remote['deleted']);
     final remoteChanges = parseStamps(remote['changes']);
     final remoteDays = parseStamps(remote['days']);
@@ -131,6 +134,7 @@ class SyncService {
     final localMeals = await _ensureLocalMealHashes(LocalStore.readMeals());
     final localItems = await _ensureLocalItemHashes(LocalStore.readItems());
     final localPersonalInfo = LocalStore.readPersonalInfos();
+    final localPackingLists = LocalStore.readPackingLists();
 
     // 4. Merge all collections with change/day/tombstone stamps
     final mergedHabits = SyncMerger.mergeHabits(
@@ -178,6 +182,12 @@ class SyncService {
     final mergedPersonalInfo = SyncMerger.mergeById<PersonalInfoEntry>(
       localPersonalInfo,
       remotePersonalInfo,
+      idOf: (e) => e.id,
+      updatedAtOf: (e) => e.updatedAt,
+    );
+    final mergedPackingLists = SyncMerger.mergeById<PackingList>(
+      localPackingLists,
+      remotePackingLists,
       idOf: (e) => e.id,
       updatedAtOf: (e) => e.updatedAt,
     );
@@ -421,6 +431,9 @@ class SyncService {
       for (final p in mergedPersonalInfo) {
         await LocalStore.writePersonalInfo(p);
       }
+      for (final pl in mergedPackingLists) {
+        await LocalStore.writePackingList(pl);
+      }
       if (mergedCalGoal != localCalGoal || mergedCalTs != localCalTs) {
         await LocalStore.writeSetting(
           MealsController.dailyCalorieGoalKey,
@@ -455,6 +468,7 @@ class SyncService {
         for (final i in mergedItems) i.copyWith(photoPath: '').toMap(),
       ],
       'personalInfo': [for (final p in mergedPersonalInfo) p.toMap()],
+      'packingLists': [for (final pl in mergedPackingLists) pl.toMap()],
     };
 
     final encoded = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
@@ -469,12 +483,14 @@ class SyncService {
         remoteWeights.length +
         remoteMeals.length +
         remoteItems.length +
-        remotePersonalInfo.length;
+        remotePersonalInfo.length +
+        remotePackingLists.length;
     final totalPushed = mergedHabits.length +
         mergedWeights.length +
         mergedMeals.length +
         mergedItems.length +
-        mergedPersonalInfo.length;
+        mergedPersonalInfo.length +
+        mergedPackingLists.length;
 
     return SyncReport(
       pulled: totalPulled,

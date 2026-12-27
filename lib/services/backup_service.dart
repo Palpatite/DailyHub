@@ -14,6 +14,7 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
+import 'package:streak/features/packing/data/packing_list.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
 import 'package:streak/services/backup_archive.dart';
 import 'package:streak/services/import_service.dart';
@@ -42,6 +43,7 @@ class BackupData {
     this.meals = const [],
     this.items = const [],
     this.personalInfo = const [],
+    this.packingLists = const [],
     required this.skipped,
     this.exportedAt,
     this.settings = const {},
@@ -62,6 +64,7 @@ class BackupData {
   final List<MealEntry> meals;
   final List<TrackedItem> items;
   final List<PersonalInfoEntry> personalInfo;
+  final List<PackingList> packingLists;
   final int skipped;
   final DateTime? exportedAt;
   final Map<String, Object?> settings;
@@ -79,7 +82,8 @@ class BackupData {
       weights.isEmpty &&
       meals.isEmpty &&
       items.isEmpty &&
-      personalInfo.isEmpty;
+      personalInfo.isEmpty &&
+      packingLists.isEmpty;
 }
 
 class BackupService {
@@ -111,6 +115,8 @@ class BackupService {
         'items': LocalStore.readItems().map((i) => i.toMap()).toList(),
         'personalInfo':
             LocalStore.readPersonalInfos().map((p) => p.toMap()).toList(),
+        'packingLists':
+            LocalStore.readPackingLists().map((p) => p.toMap()).toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -145,7 +151,8 @@ class BackupService {
       LocalStore.readWeights().isNotEmpty ||
       LocalStore.readMeals().isNotEmpty ||
       LocalStore.readItems().isNotEmpty ||
-      LocalStore.readPersonalInfos().isNotEmpty;
+      LocalStore.readPersonalInfos().isNotEmpty ||
+      LocalStore.readPackingLists().isNotEmpty;
 
   static Future<void> safetyCopy() async {
     try {
@@ -437,6 +444,7 @@ class BackupService {
       meals: collect(root['meals'], MealEntry.fromMap),
       items: collect(root['items'], TrackedItem.fromMap),
       personalInfo: collect(root['personalInfo'], PersonalInfoEntry.fromMap),
+      packingLists: collect(root['packingLists'], PackingList.fromMap),
       skipped: skipped,
       exportedAt: DateTime.tryParse((root['exportedAt'] ?? '') as String),
       settings: root['settings'] is Map

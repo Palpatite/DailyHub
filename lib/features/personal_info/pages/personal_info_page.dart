@@ -482,17 +482,18 @@ class _PersonalInfoCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 SizedBox(
-                  width: 66,
+                  width: 54,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
                         entry.title,
                         maxLines: 2,
+                        textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: scheme.primary,
                           height: 1.2,
@@ -502,6 +503,7 @@ class _PersonalInfoCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           entry.group.label,
+                          textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 10, color: muted),
                         ),
                       ],
@@ -509,7 +511,7 @@ class _PersonalInfoCard extends StatelessWidget {
                   ),
                 ),
                 VerticalDivider(
-                  width: 16,
+                  width: 14,
                   thickness: 1,
                   indent: 2,
                   endIndent: 2,

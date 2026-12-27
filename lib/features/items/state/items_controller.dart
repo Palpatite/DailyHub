@@ -220,6 +220,7 @@ class ItemsController extends ChangeNotifier {
     String iconKey = '',
     String photoPath = '',
     String photoHash = '',
+    String documentNumber = '',
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -263,6 +264,8 @@ class ItemsController extends ChangeNotifier {
       iconKey: iconKey.trim(),
       photoPath: photoPath.trim(),
       photoHash: photoPath.trim().isEmpty ? '' : photoHash.trim(),
+      documentNumber:
+          category == ItemCategory.document ? documentNumber.trim() : '',
       updatedAt: now,
     );
     _items.add(item);
@@ -328,6 +331,9 @@ class ItemsController extends ChangeNotifier {
       iconKey: updated.iconKey.trim(),
       photoPath: updated.photoPath.trim(),
       photoHash: updated.photoPath.trim().isEmpty ? '' : updated.photoHash.trim(),
+      documentNumber: updated.category == ItemCategory.document
+          ? updated.documentNumber.trim()
+          : '',
       tag: updated.tag.trim(),
       updatedAt: DateTime.now(),
     );

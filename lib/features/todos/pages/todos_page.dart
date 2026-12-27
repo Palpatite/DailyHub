@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +7,7 @@ import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/utils/biometric_guard.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/entrance.dart';
 import 'package:streak/core/widgets/glass.dart';
@@ -17,6 +19,8 @@ import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/items/widgets/item_archive_sheet.dart';
 import 'package:streak/features/items/widgets/item_icon_picker.dart';
 import 'package:streak/features/items/widgets/item_sheet.dart';
+import 'package:streak/features/packing/state/packing_lists_controller.dart';
+import 'package:streak/features/packing/widgets/packing_tab_view.dart';
 import 'package:streak/features/todos/data/markdown_todo_parser.dart';
 import 'package:streak/features/todos/state/markdown_todos_controller.dart';
 
@@ -118,7 +122,7 @@ class TodosPage extends StatefulWidget {
   State<TodosPage> createState() => _TodosPageState();
 }
 
-enum _NotesTab { todos, items }
+enum _NotesTab { todos, items, packing }
 
 class _TodosPageState extends State<TodosPage> {
   static const _ungroupedLabel = '未分组';
@@ -202,6 +206,60 @@ class _TodosPageState extends State<TodosPage> {
     AppSnackbar.info(context, '已归档「${item.name}」，保留 $days 天');
   }
 
+  Future<void> _openItemEditor(TrackedItem item) async {
+    if (item.hasDocumentNumber) {
+      final ok = await BiometricGuard.verify('验证指纹以查看或修改证件信息');
+      if (!ok || !mounted) return;
+    }
+    await showItemSheet(context, editing: item, biometricVerified: true);
+  }
+
+  Future<void> _copyDocumentNumber(TrackedItem item) async {
+    if (!item.hasDocumentNumber) return;
+    final ok = await BiometricGuard.verify('验证指纹以复制证件号码');
+    if (!ok || !mounted) return;
+    await Clipboard.setData(ClipboardData(text: item.documentNumber.trim()));
+    if (!mounted) return;
+    AppSnackbar.success(context, '已复制「${item.name}」号码');
+  }
+
+  Future<void> _viewDocumentNumber(TrackedItem item) async {
+    if (!item.hasDocumentNumber) return;
+    final ok = await BiometricGuard.verify('验证指纹以查看证件号码');
+    if (!ok || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(item.name),
+        content: SelectableText(
+          item.documentNumber.trim(),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('关闭'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: item.documentNumber.trim()),
+              );
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+              if (mounted) AppSnackbar.success(context, '已复制证件号码');
+            },
+            icon: const Icon(LucideIcons.copy, size: 15),
+            label: const Text('复制'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showItemActionSheet(
     ItemsController itemsCtrl,
     TrackedItem item,
@@ -279,7 +337,7 @@ class _TodosPageState extends State<TodosPage> {
           );
         }
       case 'edit':
-        await showItemSheet(context, editing: item);
+        await _openItemEditor(item);
       case 'archive':
         await _archiveItemFlow(itemsCtrl, item);
       case 'delete':
@@ -332,6 +390,7 @@ class _TodosPageState extends State<TodosPage> {
   Widget build(BuildContext context) {
     final todos = context.watch<MarkdownTodosController>();
     final itemsCtrl = context.watch<ItemsController>();
+    final packingCtrl = Provider.of<PackingListsController?>(context);
     final activeItems = itemsCtrl.activeItems(category: _itemFilter);
     final archivedCount = itemsCtrl.archivedItems().length;
     final scheme = context.colors;
@@ -459,6 +518,18 @@ class _TodosPageState extends State<TodosPage> {
                   initialCategory: ItemCategory.document,
                 ),
               ),
+              if (packingCtrl != null)
+                (
+                  icon: LucideIcons.luggage,
+                  label: '新建出行清单',
+                  onTap: () async {
+                    final created = await showCreatePackingListDialog(context);
+                    if (created != null && mounted) {
+                      setState(() => _activeTab = _NotesTab.packing);
+                      AppSnackbar.success(context, '已创建「${created.title}」');
+                    }
+                  },
+                ),
             ],
           ),
           const SizedBox(width: 16),
@@ -474,6 +545,7 @@ class _TodosPageState extends State<TodosPage> {
                 active: _activeTab,
                 todoCount: todos.items.where((i) => !i.done).length,
                 itemCount: itemsCtrl.activeItems().length,
+                packingCount: packingCtrl?.lists.length ?? 0,
                 onChanged: (tab) => setState(() => _activeTab = tab),
               ),
             ),
@@ -504,6 +576,11 @@ class _TodosPageState extends State<TodosPage> {
                   controller: todos,
                   onEditItem: (item) => _editTodoDialog(todos, item),
                 ),
+              ),
+            ] else if (_activeTab == _NotesTab.packing) ...[
+              const Entrance(
+                index: 1,
+                child: PackingTabView(),
               ),
             ] else ...[
               Entrance(
@@ -588,14 +665,24 @@ class _TodosPageState extends State<TodosPage> {
                                         ),
                                       _TrackedItemTile(
                                         item: groupItems[i],
-                                        onTap: () => showItemSheet(
-                                          context,
-                                          editing: groupItems[i],
-                                        ),
+                                        onTap: () =>
+                                            _openItemEditor(groupItems[i]),
                                         onLongPress: () => _showItemActionSheet(
                                           itemsCtrl,
                                           groupItems[i],
                                         ),
+                                        onViewDocNumber:
+                                            groupItems[i].hasDocumentNumber
+                                                ? () => _viewDocumentNumber(
+                                                      groupItems[i],
+                                                    )
+                                                : null,
+                                        onCopyDocNumber:
+                                            groupItems[i].hasDocumentNumber
+                                                ? () => _copyDocumentNumber(
+                                                      groupItems[i],
+                                                    )
+                                                : null,
                                         onRenew: groupItems[i].canRenew
                                             ? () async {
                                                 final next = await itemsCtrl
@@ -698,12 +785,14 @@ class _NotesTabSwitcher extends StatelessWidget {
     required this.active,
     required this.todoCount,
     required this.itemCount,
+    required this.packingCount,
     required this.onChanged,
   });
 
   final _NotesTab active;
   final int todoCount;
   final int itemCount;
+  final int packingCount;
   final ValueChanged<_NotesTab> onChanged;
 
   @override
@@ -719,7 +808,7 @@ class _NotesTabSwitcher extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             decoration: BoxDecoration(
               color: selected ? scheme.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
@@ -729,16 +818,20 @@ class _NotesTabSwitcher extends StatelessWidget {
               children: [
                 Icon(
                   icon,
-                  size: 16,
+                  size: 15,
                   color: selected ? scheme.onPrimary : muted,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  count > 0 ? '$label ($count)' : label,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? scheme.onPrimary : muted,
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    count > 0 ? '$label ($count)' : label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? scheme.onPrimary : muted,
+                    ),
                   ),
                 ),
               ],
@@ -759,6 +852,8 @@ class _NotesTabSwitcher extends StatelessWidget {
           buildTab(_NotesTab.todos, LucideIcons.listTodo, '待办', todoCount),
           const SizedBox(width: 4),
           buildTab(_NotesTab.items, LucideIcons.package, '物品', itemCount),
+          const SizedBox(width: 4),
+          buildTab(_NotesTab.packing, LucideIcons.luggage, '清单', packingCount),
         ],
       ),
     );
@@ -1285,12 +1380,16 @@ class _TrackedItemTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onLongPress,
+    this.onViewDocNumber,
+    this.onCopyDocNumber,
     this.onRenew,
   });
 
   final TrackedItem item;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onViewDocNumber;
+  final VoidCallback? onCopyDocNumber;
   final VoidCallback? onRenew;
 
   @override
@@ -1372,6 +1471,38 @@ class _TrackedItemTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (onViewDocNumber != null)
+              IconButton(
+                tooltip: '指纹查看号码',
+                icon: Icon(
+                  LucideIcons.eye,
+                  size: 16,
+                  color: context.tokens.muted,
+                ),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                padding: EdgeInsets.zero,
+                onPressed: onViewDocNumber,
+              ),
+            if (onCopyDocNumber != null)
+              IconButton(
+                tooltip: '指纹复制号码',
+                icon: Icon(
+                  LucideIcons.copy,
+                  size: 16,
+                  color: context.colors.primary,
+                ),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                padding: EdgeInsets.zero,
+                onPressed: onCopyDocNumber,
+              ),
             if (onRenew != null) ...[
               const SizedBox(width: 4),
               TextButton(
