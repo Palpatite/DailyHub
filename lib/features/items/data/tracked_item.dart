@@ -46,6 +46,12 @@ enum SubscriptionBillingMode {
         SubscriptionBillingMode.oneTime => '用完为止',
       };
 
+  String get shortLabel => switch (this) {
+        SubscriptionBillingMode.monthly => '月订',
+        SubscriptionBillingMode.yearly => '年订',
+        SubscriptionBillingMode.oneTime => '按量',
+      };
+
   static SubscriptionBillingMode fromName(String? raw) =>
       SubscriptionBillingMode.values.firstWhere(
         (e) => e.name == raw,
@@ -108,7 +114,12 @@ class TrackedItem {
     this.price,
     this.currency = 'CNY',
     this.exchangeRate = 1.0,
+    this.iconKey = '',
+    this.photoPath = '',
+    this.photoHash = '',
     this.archived = false,
+    this.archivedAt,
+    this.archiveRetentionDays,
     required this.updatedAt,
     this.deletedAt,
   });
@@ -133,12 +144,32 @@ class TrackedItem {
   final double? price;
   final String currency;
   final double exchangeRate;
+  final String iconKey;
+  final String photoPath;
+  final String photoHash;
   final bool archived;
+  final DateTime? archivedAt;
+  final int? archiveRetentionDays;
   final DateTime updatedAt;
   final DateTime? deletedAt;
 
   bool get isDeleted => deletedAt != null;
   bool get isActive => !archived && !isDeleted;
+  bool get hasPhoto => photoPath.trim().isNotEmpty;
+
+  int effectiveRetentionDays(int defaultRetentionDays) =>
+      (archiveRetentionDays ?? defaultRetentionDays).clamp(1, 3650);
+
+  int archiveDaysRemaining(int defaultRetentionDays, [DateTime? now]) {
+    if (!archived) return 0;
+    final ref = _dateOnly(now ?? DateTime.now());
+    final base = _dateOnly(archivedAt ?? updatedAt);
+    final expiresOn = base.add(Duration(days: effectiveRetentionDays(defaultRetentionDays)));
+    return expiresOn.difference(ref).inDays;
+  }
+
+  bool isArchiveExpired(int defaultRetentionDays, [DateTime? now]) =>
+      archived && archiveDaysRemaining(defaultRetentionDays, now) < 0;
 
   double? get effectivePriceCny {
     final p = price;
@@ -254,7 +285,14 @@ class TrackedItem {
     bool clearPrice = false,
     String? currency,
     double? exchangeRate,
+    String? iconKey,
+    String? photoPath,
+    String? photoHash,
     bool? archived,
+    DateTime? archivedAt,
+    bool clearArchivedAt = false,
+    int? archiveRetentionDays,
+    bool clearArchiveRetentionDays = false,
     DateTime? updatedAt,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
@@ -284,7 +322,14 @@ class TrackedItem {
         price: clearPrice ? null : (price ?? this.price),
         currency: currency ?? this.currency,
         exchangeRate: exchangeRate ?? this.exchangeRate,
+        iconKey: iconKey ?? this.iconKey,
+        photoPath: photoPath ?? this.photoPath,
+        photoHash: photoHash ?? this.photoHash,
         archived: archived ?? this.archived,
+        archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
+        archiveRetentionDays: clearArchiveRetentionDays
+            ? null
+            : (archiveRetentionDays ?? this.archiveRetentionDays),
         updatedAt: updatedAt ?? this.updatedAt,
         deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       );
@@ -313,7 +358,13 @@ class TrackedItem {
         if (price != null) 'price': price,
         'currency': currency,
         'exchangeRate': exchangeRate,
+        if (iconKey.isNotEmpty) 'iconKey': iconKey,
+        if (photoPath.isNotEmpty) 'photoPath': photoPath,
+        if (photoHash.isNotEmpty) 'photoHash': photoHash,
         'archived': archived,
+        if (archivedAt != null) 'archivedAt': archivedAt!.toIso8601String(),
+        if (archiveRetentionDays != null)
+          'archiveRetentionDays': archiveRetentionDays,
         'updatedAt': updatedAt.toIso8601String(),
         if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
       };
@@ -358,7 +409,14 @@ class TrackedItem {
           if (raw == null || !raw.isFinite || raw <= 0) return 1.0;
           return raw.clamp(0.0001, 100000.0);
         }(),
+        iconKey: (map['iconKey'] as String?) ?? '',
+        photoPath: (map['photoPath'] as String?) ?? '',
+        photoHash: (map['photoHash'] as String?) ?? '',
         archived: (map['archived'] as bool?) ?? false,
+        archivedAt: map['archivedAt'] is String
+            ? DateTime.tryParse(map['archivedAt'] as String)
+            : null,
+        archiveRetentionDays: (map['archiveRetentionDays'] as num?)?.toInt(),
         updatedAt: DateTime.parse(
           (map['updatedAt'] as String?) ?? (map['expiryDate'] as String),
         ),

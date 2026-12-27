@@ -182,14 +182,21 @@ void main() {
 
     await tester.tap(find.text('物品 (2)'));
     await tester.pumpAndSettle();
-    expect(find.text('效率软件'), findsOneWidget);
+    // Default category is 药食 (no 全部 tab) -> 维生素D3 under 未分组
+    expect(find.text('全部'), findsNothing);
     expect(find.text('未分组'), findsOneWidget);
+    expect(find.text('维生素D3'), findsOneWidget);
+
+    // Switch to 订阅服务 -> 超长名称的云端订阅服务年度尊享版 under 效率软件
+    await tester.tap(find.text('订阅服务'));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('效率软件'), findsOneWidget);
     expect(find.text('超长名称的云端订阅服务年度尊享版'), findsOneWidget);
 
     // Collapse 效率软件 group
     await tester.tap(find.text('效率软件'));
     await tester.pumpAndSettle();
     expect(find.text('超长名称的云端订阅服务年度尊享版'), findsNothing);
-    expect(find.text('维生素D3'), findsOneWidget);
   });
 }

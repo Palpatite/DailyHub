@@ -70,6 +70,7 @@ class SyncService {
   Future<SyncReport> _syncOnce(S3ObjectStore store) async {
     final dataDir = await _dataDirProvider();
     final mealsDir = Directory('${dataDir.path}/meals');
+    final itemsDir = Directory('${dataDir.path}/items');
 
     // 1. Download remote state + ETag (if any)
     final remoteObj = await store.getObject(_stateKey);
@@ -110,8 +111,12 @@ class SyncService {
     final remoteCategories = parseList(remote['categories'], Category.fromMap);
     final remoteFocus = parseList(remote['focus'], FocusSession.fromMap);
     final remoteWeights = parseList(remote['weights'], WeightEntry.fromMap);
-    final remoteMeals = parseList(remote['meals'], MealEntry.fromMap);
-    final remoteItems = parseList(remote['items'], TrackedItem.fromMap);
+    final remoteMeals = parseList(remote['meals'], MealEntry.fromMap)
+        .map((m) => m.copyWith(photoPath: ''))
+        .toList();
+    final remoteItems = parseList(remote['items'], TrackedItem.fromMap)
+        .map((i) => i.copyWith(photoPath: ''))
+        .toList();
     final remotePersonalInfo =
         parseList(remote['personalInfo'], PersonalInfoEntry.fromMap);
     final remoteDeleted = parseStamps(remote['deleted']);
@@ -124,7 +129,7 @@ class SyncService {
     final localFocus = LocalStore.readFocusSessions();
     final localWeights = LocalStore.readWeights();
     final localMeals = await _ensureLocalMealHashes(LocalStore.readMeals());
-    final localItems = LocalStore.readItems();
+    final localItems = await _ensureLocalItemHashes(LocalStore.readItems());
     final localPersonalInfo = LocalStore.readPersonalInfos();
 
     // 4. Merge all collections with change/day/tombstone stamps
@@ -164,7 +169,7 @@ class SyncService {
       idOf: (e) => e.id,
       updatedAtOf: (e) => e.updatedAt,
     );
-    final mergedItems = SyncMerger.mergeById<TrackedItem>(
+    var mergedItems = SyncMerger.mergeById<TrackedItem>(
       localItems,
       remoteItems,
       idOf: (e) => e.id,
@@ -235,7 +240,9 @@ class SyncService {
         hydratedMeals.add(meal.copyWith(photoPath: localPath, photoHash: hash));
       } else {
         final bytes = await store.getObjectBytes(remotePhotoKey);
-        if (bytes != null && bytes.isNotEmpty) {
+        if (bytes != null &&
+            bytes.isNotEmpty &&
+            sha256.convert(bytes).toString() == hash) {
           if (!mealsDir.existsSync()) mealsDir.createSync(recursive: true);
           await File(canonicalLocalPath).writeAsBytes(bytes, flush: true);
           photosDownloaded++;
@@ -248,6 +255,75 @@ class SyncService {
       }
     }
     mergedMeals = hydratedMeals;
+
+    // 5b. Sync item photos (content-addressed SHA-256 deduplication)
+    final hydratedItems = <TrackedItem>[];
+    final localItemById = {for (final i in localItems) i.id: i};
+    for (final item in mergedItems) {
+      final hash = item.photoHash.trim().toLowerCase();
+      if (item.isDeleted || !_sha256Hex.hasMatch(hash)) {
+        final existingLocal = localItemById[item.id];
+        final safePath = existingLocal != null &&
+                existingLocal.photoPath.isNotEmpty &&
+                File(existingLocal.photoPath).existsSync() &&
+                !item.isDeleted
+            ? existingLocal.photoPath
+            : '';
+        hydratedItems.add(item.copyWith(photoPath: safePath));
+        continue;
+      }
+      final remotePhotoKey = 'media/items/$hash.jpg';
+
+      var localPath = '';
+      final existingLocal = localItemById[item.id];
+      if (existingLocal != null &&
+          existingLocal.photoHash.toLowerCase() == hash &&
+          existingLocal.photoPath.isNotEmpty &&
+          File(existingLocal.photoPath).existsSync()) {
+        localPath = existingLocal.photoPath;
+      }
+      final canonicalLocalPath =
+          '${itemsDir.path}/item_${hash.substring(0, 16)}.jpg';
+      if (localPath.isEmpty && File(canonicalLocalPath).existsSync()) {
+        final diskHash =
+            sha256.convert(await File(canonicalLocalPath).readAsBytes()).toString();
+        if (diskHash == hash) {
+          localPath = canonicalLocalPath;
+        }
+      }
+
+      if (localPath.isNotEmpty && File(localPath).existsSync()) {
+        final existsRemote = await store.headObject(remotePhotoKey);
+        if (!existsRemote) {
+          final bytes = await File(localPath).readAsBytes();
+          final verifiedHash = sha256.convert(bytes).toString();
+          if (verifiedHash == hash) {
+            await store.putObjectBytes(
+              remotePhotoKey,
+              bytes,
+              contentType: 'image/jpeg',
+            );
+            photosUploaded++;
+          }
+        }
+        hydratedItems.add(item.copyWith(photoPath: localPath, photoHash: hash));
+      } else {
+        final bytes = await store.getObjectBytes(remotePhotoKey);
+        if (bytes != null &&
+            bytes.isNotEmpty &&
+            sha256.convert(bytes).toString() == hash) {
+          if (!itemsDir.existsSync()) itemsDir.createSync(recursive: true);
+          await File(canonicalLocalPath).writeAsBytes(bytes, flush: true);
+          photosDownloaded++;
+          hydratedItems.add(
+            item.copyWith(photoPath: canonicalLocalPath, photoHash: hash),
+          );
+        } else {
+          hydratedItems.add(item.copyWith(photoPath: '', photoHash: hash));
+        }
+      }
+    }
+    mergedItems = hydratedItems;
 
     // 6. Merge dailyCalorieGoal by updatedAt timestamp (so edits & clears propagate)
     final remoteCalGoal = (remote['dailyCalorieGoal'] as num?)?.toInt();
@@ -375,7 +451,9 @@ class SyncService {
       'meals': [
         for (final m in mergedMeals) m.copyWith(photoPath: '').toMap(),
       ],
-      'items': [for (final i in mergedItems) i.toMap()],
+      'items': [
+        for (final i in mergedItems) i.copyWith(photoPath: '').toMap(),
+      ],
       'personalInfo': [for (final p in mergedPersonalInfo) p.toMap()],
     };
 
@@ -423,6 +501,27 @@ class SyncService {
         } catch (_) {}
       }
       out.add(meal);
+    }
+    return out;
+  }
+
+  Future<List<TrackedItem>> _ensureLocalItemHashes(List<TrackedItem> items) async {
+    final out = <TrackedItem>[];
+    for (final item in items) {
+      if (!item.isDeleted &&
+          item.photoPath.isNotEmpty &&
+          !_sha256Hex.hasMatch(item.photoHash.trim()) &&
+          File(item.photoPath).existsSync()) {
+        try {
+          final bytes = await File(item.photoPath).readAsBytes();
+          final hash = sha256.convert(bytes).toString();
+          final updated = item.copyWith(photoHash: hash);
+          await LocalStore.quietly(() => LocalStore.writeItem(updated));
+          out.add(updated);
+          continue;
+        } catch (_) {}
+      }
+      out.add(item);
     }
     return out;
   }

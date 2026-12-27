@@ -217,7 +217,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
           children: [
             SheetTitle(
               widget.editing == null ? '新建个人常用信息' : '编辑${_group.label}',
-              subtitle: '支持快递地址、自由规格尺码档案与常用速查卡，自动随 S3 同步',
             ),
             const SizedBox(height: 14),
             Wrap(
@@ -507,10 +506,6 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
               title: const Text(
                 '敏感信息默认遮罩显示',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                '列表中隐藏明文，点击眼睛查看；一键复制仍直接复制原文',
-                style: TextStyle(fontSize: 12, color: muted),
               ),
               value: _sensitive,
               onChanged: (v) => setState(() => _sensitive = v),

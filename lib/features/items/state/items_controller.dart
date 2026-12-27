@@ -43,14 +43,110 @@ class ItemsController extends ChangeNotifier {
     }
   }
 
+  static const itemGridColumnsKey = 'dailyhubItemGridColumns';
+  static const archiveRetentionDaysKey = 'dailyhubArchiveRetentionDays';
+
   static const _uuid = Uuid();
   final bool _persist;
   final ItemScheduleCallback _onSchedule;
   final ItemCancelCallback _onCancel;
   List<TrackedItem> _items = [];
+  int _gridColumns = 3;
+  int _defaultArchiveRetentionDays = 30;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  int get gridColumns => _gridColumns;
+  int get defaultArchiveRetentionDays => _defaultArchiveRetentionDays;
+
+  Future<void> setGridColumns(int columns) async {
+    final clamped = columns.clamp(1, 5);
+    if (_gridColumns == clamped) return;
+    _gridColumns = clamped;
+    if (_persist) {
+      await LocalStore.writeSetting(itemGridColumnsKey, clamped);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setDefaultArchiveRetentionDays(int days) async {
+    final clamped = days.clamp(1, 3650);
+    if (_defaultArchiveRetentionDays == clamped) return;
+    _defaultArchiveRetentionDays = clamped;
+    if (_persist) {
+      await LocalStore.writeSetting(archiveRetentionDaysKey, clamped);
+    }
+    notifyListeners();
+  }
 
   List<TrackedItem> get allItems =>
       _items.where((i) => !i.isDeleted).toList(growable: false);
+
+  /// Archived items still within their retention window, sorted by archive time desc.
+  List<TrackedItem> archivedItems({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final list = _items
+        .where(
+          (i) =>
+              i.archived &&
+              !i.isDeleted &&
+              !i.isArchiveExpired(_defaultArchiveRetentionDays, ref),
+        )
+        .toList();
+    list.sort((a, b) {
+      final ta = a.archivedAt ?? a.updatedAt;
+      final tb = b.archivedAt ?? b.updatedAt;
+      return tb.compareTo(ta);
+    });
+    return list;
+  }
+
+  /// Soft-deletes archived items whose retention window has expired.
+  Future<int> purgeExpiredArchived({DateTime? now}) async {
+    final ref = now ?? DateTime.now();
+    final expiredIds = [
+      for (final item in _items)
+        if (!item.isDeleted &&
+            item.isArchiveExpired(_defaultArchiveRetentionDays, ref))
+          item.id,
+    ];
+    if (expiredIds.isEmpty) return 0;
+    var purged = 0;
+    for (final id in expiredIds) {
+      if (_disposed) break;
+      final idx = _items.indexWhere((i) => i.id == id);
+      if (idx < 0) continue;
+      final item = _items[idx];
+      if (item.isDeleted ||
+          !item.isArchiveExpired(_defaultArchiveRetentionDays, ref)) {
+        continue;
+      }
+      final tombstone = item.copyWith(deletedAt: ref, updatedAt: ref);
+      _items[idx] = tombstone;
+      if (_persist) {
+        await LocalStore.writeItem(tombstone);
+      }
+      await _safeCancel(item.id);
+      purged++;
+    }
+    if (purged > 0 && !_disposed) {
+      if (_persist) {
+        unawaited(DailyWidgetService.syncFromStore());
+        unawaited(TodosWidgetService.refreshUrgentSummary());
+      }
+      _safeNotify();
+    }
+    return purged;
+  }
 
   /// Active (non-archived, non-deleted) items sorted by urgency -> daysRemaining -> name.
   List<TrackedItem> activeItems({ItemCategory? category, DateTime? now}) {
@@ -121,6 +217,9 @@ class ItemsController extends ChangeNotifier {
     double? price,
     String currency = 'CNY',
     double exchangeRate = 1.0,
+    String iconKey = '',
+    String photoPath = '',
+    String photoHash = '',
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -161,6 +260,9 @@ class ItemsController extends ChangeNotifier {
       exchangeRate: exchangeRate.isFinite && exchangeRate > 0
           ? exchangeRate.clamp(0.0001, 100000.0)
           : CurrencyPreset.of(currency).defaultRateToCny,
+      iconKey: iconKey.trim(),
+      photoPath: photoPath.trim(),
+      photoHash: photoPath.trim().isEmpty ? '' : photoHash.trim(),
       updatedAt: now,
     );
     _items.add(item);
@@ -223,6 +325,9 @@ class ItemsController extends ChangeNotifier {
       clearPrice: cleanPrice == null,
       currency: cleanCurrency,
       exchangeRate: cleanRate,
+      iconKey: updated.iconKey.trim(),
+      photoPath: updated.photoPath.trim(),
+      photoHash: updated.photoPath.trim().isEmpty ? '' : updated.photoHash.trim(),
       tag: updated.tag.trim(),
       updatedAt: DateTime.now(),
     );
@@ -240,12 +345,16 @@ class ItemsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> archiveItem(String id) async {
+  Future<void> archiveItem(String id, {int? retentionDays, DateTime? at}) async {
     final idx = _items.indexWhere((i) => i.id == id);
-    if (idx < 0) return;
+    if (idx < 0 || _items[idx].isDeleted) return;
+    final now = at ?? DateTime.now();
+    final days = (retentionDays ?? _defaultArchiveRetentionDays).clamp(1, 3650);
     final updated = _items[idx].copyWith(
       archived: true,
-      updatedAt: DateTime.now(),
+      archivedAt: now,
+      archiveRetentionDays: days,
+      updatedAt: now,
     );
     _items[idx] = updated;
     if (_persist) {
@@ -254,7 +363,27 @@ class ItemsController extends ChangeNotifier {
       unawaited(TodosWidgetService.refreshUrgentSummary());
     }
     await _safeCancel(id);
-    notifyListeners();
+    _safeNotify();
+  }
+
+  Future<void> restoreItem(String id) async {
+    final idx = _items.indexWhere((i) => i.id == id);
+    if (idx < 0 || _items[idx].isDeleted) return;
+    final now = DateTime.now();
+    final updated = _items[idx].copyWith(
+      archived: false,
+      clearArchivedAt: true,
+      clearArchiveRetentionDays: true,
+      updatedAt: now,
+    );
+    _items[idx] = updated;
+    if (_persist) {
+      await LocalStore.writeItem(updated);
+      unawaited(DailyWidgetService.syncFromStore());
+      unawaited(TodosWidgetService.refreshUrgentSummary());
+    }
+    await _safeSchedule(updated);
+    _safeNotify();
   }
 
   Future<void> deleteItem(String id) async {
@@ -301,6 +430,11 @@ class ItemsController extends ChangeNotifier {
   void reload({bool notify = true}) {
     if (!_persist) return;
     _items = LocalStore.readItems();
+    _gridColumns =
+        LocalStore.setting(itemGridColumnsKey, 3).clamp(1, 5);
+    _defaultArchiveRetentionDays =
+        LocalStore.setting(archiveRetentionDaysKey, 30).clamp(1, 3650);
+    unawaited(purgeExpiredArchived());
     if (notify) notifyListeners();
   }
 }

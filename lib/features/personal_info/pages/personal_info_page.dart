@@ -96,6 +96,63 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     if (ok == true) await ctrl.deleteEntry(entry.id);
   }
 
+  Future<void> _showEntryActions(
+    PersonalInfoController ctrl,
+    PersonalInfoEntry entry,
+  ) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  entry.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.pencil, size: 19),
+              title: const Text('编辑'),
+              onTap: () => Navigator.of(sheetCtx).pop('edit'),
+            ),
+            ListTile(
+              leading: Icon(
+                LucideIcons.trash2,
+                size: 19,
+                color: context.colors.error,
+              ),
+              title: Text(
+                '删除',
+                style: TextStyle(color: context.colors.error),
+              ),
+              onTap: () => Navigator.of(sheetCtx).pop('delete'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'edit') {
+      await showPersonalInfoSheet(context, editing: entry);
+    } else if (action == 'delete') {
+      await _confirmDelete(ctrl, entry);
+    }
+  }
+
   List<(String tag, List<PersonalInfoEntry> items)> _groupByTag(
     List<PersonalInfoEntry> entries,
   ) {
@@ -300,9 +357,9 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                         _copyText(text, fieldLabel),
                     onEdit: () =>
                         showPersonalInfoSheet(context, editing: entry),
-                    onDelete: () => _confirmDelete(ctrl, entry),
+                    onLongPress: () => _showEntryActions(ctrl, entry),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                 ],
               ] else
                 const SizedBox(height: 8),
@@ -334,12 +391,12 @@ class _CollapsibleTagHeader extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       onTap: onToggle,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
         child: Row(
           children: [
             Icon(
               collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
-              size: 16,
+              size: 18,
               color: muted,
             ),
             const SizedBox(width: 6),
@@ -349,15 +406,15 @@ class _CollapsibleTagHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w800,
                   color: scheme.onSurface,
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(99),
@@ -365,7 +422,7 @@ class _CollapsibleTagHeader extends StatelessWidget {
               child: Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: muted,
                 ),
@@ -387,7 +444,7 @@ class _PersonalInfoCard extends StatelessWidget {
     required this.onCopyAll,
     required this.onCopyField,
     required this.onEdit,
-    required this.onDelete,
+    required this.onLongPress,
   });
 
   final PersonalInfoEntry entry;
@@ -397,7 +454,7 @@ class _PersonalInfoCard extends StatelessWidget {
   final VoidCallback onCopyAll;
   final void Function(String text, String label) onCopyField;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback onLongPress;
 
   IconData get _icon => switch (entry.group) {
         PersonalInfoGroup.address => LucideIcons.mapPin,
@@ -405,43 +462,188 @@ class _PersonalInfoCard extends StatelessWidget {
         PersonalInfoGroup.custom => LucideIcons.bookmark,
       };
 
+  Widget _buildAddressCard(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    final contact = [entry.recipient, entry.phone]
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onEdit,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 66,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.primary,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (showGroupBadge) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          entry.group.label,
+                          style: TextStyle(fontSize: 10, color: muted),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                VerticalDivider(
+                  width: 16,
+                  thickness: 1,
+                  indent: 2,
+                  endIndent: 2,
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                ),
+                Expanded(
+                  child: !revealed
+                      ? Text(
+                          '••••••••••••',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (contact.isNotEmpty)
+                              Text(
+                                contact,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                  height: 1.25,
+                                ),
+                              ),
+                            if (entry.detail.isNotEmpty) ...[
+                              if (contact.isNotEmpty) const SizedBox(height: 2),
+                              Text(
+                                entry.detail,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.3,
+                                  color:
+                                      scheme.onSurface.withValues(alpha: 0.82),
+                                ),
+                              ),
+                            ],
+                            if (entry.note.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                entry.note,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                if (onToggleReveal != null)
+                  IconButton(
+                    tooltip: revealed ? '隐藏' : '显示',
+                    icon: Icon(
+                      revealed ? LucideIcons.eyeOff : LucideIcons.eye,
+                      size: 16,
+                      color: muted,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: onToggleReveal,
+                  ),
+                IconButton(
+                  tooltip: '复制地址',
+                  icon: Icon(
+                    LucideIcons.copy,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: onCopyAll,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (entry.group == PersonalInfoGroup.address) {
+      return _buildAddressCard(context);
+    }
+
     final scheme = context.colors;
     final muted = context.tokens.muted;
 
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: onEdit,
+        onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
                       color: scheme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(_icon, size: 16, color: scheme.primary),
+                    child: Icon(_icon, size: 15, color: scheme.primary),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Row(
                       children: [
                         Flexible(
                           child: Text(
                             entry.title,
-                            maxLines: 2,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w800,
                               color: scheme.onSurface,
                             ),
@@ -451,8 +653,8 @@ class _PersonalInfoCard extends StatelessWidget {
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
+                              horizontal: 6,
+                              vertical: 1,
                             ),
                             decoration: BoxDecoration(
                               color: scheme.surfaceContainerHighest,
@@ -461,7 +663,7 @@ class _PersonalInfoCard extends StatelessWidget {
                             child: Text(
                               entry.group.label,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
                                 color: muted,
                               ),
@@ -476,80 +678,52 @@ class _PersonalInfoCard extends StatelessWidget {
                       tooltip: revealed ? '隐藏敏感内容' : '显示敏感内容',
                       icon: Icon(
                         revealed ? LucideIcons.eyeOff : LucideIcons.eye,
-                        size: 17,
+                        size: 16,
                         color: muted,
                       ),
                       visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      padding: EdgeInsets.zero,
                       onPressed: onToggleReveal,
                     ),
                   IconButton(
                     tooltip: '复制整卡',
                     icon: Icon(
                       LucideIcons.copy,
-                      size: 17,
+                      size: 16,
                       color: scheme.primary,
                     ),
                     visualDensity: VisualDensity.compact,
-                    onPressed: onCopyAll,
-                  ),
-                  PopupMenuButton<String>(
-                    icon: Icon(
-                      LucideIcons.ellipsisVertical,
-                      size: 17,
-                      color: muted,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
                     ),
-                    onSelected: (v) {
-                      if (v == 'edit') onEdit();
-                      if (v == 'delete') onDelete();
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('编辑')),
-                      PopupMenuItem(value: 'delete', child: Text('删除')),
-                    ],
+                    padding: EdgeInsets.zero,
+                    onPressed: onCopyAll,
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              if (!revealed)
+              if (!revealed) ...[
+                const SizedBox(height: 5),
                 Text(
-                  '••••••••••••（点击眼睛查看，或点击复制图标）',
-                  style: TextStyle(fontSize: 13, color: muted),
-                )
-              else ...[
-                if (entry.group == PersonalInfoGroup.address) ...[
-                  if (entry.recipient.isNotEmpty || entry.phone.isNotEmpty)
-                    Text(
-                      [entry.recipient, entry.phone]
-                          .where((s) => s.isNotEmpty)
-                          .join('  '),
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  if (entry.detail.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      entry.detail,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: scheme.onSurface.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ],
-                ],
+                  '••••••••••••',
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
+              ] else ...[
                 if (entry.group == PersonalInfoGroup.custom &&
-                    entry.detail.isNotEmpty)
+                    entry.detail.isNotEmpty) ...[
+                  const SizedBox(height: 5),
                   Row(
                     children: [
                       Expanded(
                         child: Text(
                           entry.detail,
                           style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.45,
+                            fontSize: 12.5,
+                            height: 1.35,
                             color: scheme.onSurface,
                           ),
                         ),
@@ -559,136 +733,179 @@ class _PersonalInfoCard extends StatelessWidget {
                         icon: Icon(
                           LucideIcons.copy,
                           size: 15,
-                          color: muted,
+                          color: scheme.primary,
                         ),
                         visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 30,
+                        ),
+                        padding: EdgeInsets.zero,
                         onPressed: () => onCopyField(entry.detail, entry.title),
                       ),
                     ],
                   ),
+                ],
                 if (entry.group == PersonalInfoGroup.custom &&
                     entry.specs.isNotEmpty) ...[
-                  if (entry.detail.isNotEmpty) const SizedBox(height: 6),
-                  for (final spec in entry.specs)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          if (spec.label.isNotEmpty && spec.value.isNotEmpty) ...[
-                            Flexible(
-                              flex: 2,
-                              child: Text(
-                                spec.label,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: muted,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                spec.value,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ] else
-                            Expanded(
-                              child: Text(
-                                spec.value.isNotEmpty ? spec.value : spec.label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          IconButton(
-                            tooltip: '单独复制',
-                            icon: Icon(
-                              LucideIcons.copy,
-                              size: 15,
-                              color: scheme.primary,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => onCopyField(
-                              spec.value.isNotEmpty ? spec.value : spec.label,
-                              spec.label.isNotEmpty ? spec.label : entry.title,
-                            ),
-                          ),
-                        ],
+                  const SizedBox(height: 5),
+                  for (var i = 0; i < entry.specs.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 4),
+                    _CompactCustomSpecRow(
+                      spec: entry.specs[i],
+                      onCopy: () => onCopyField(
+                        entry.specs[i].value.isNotEmpty
+                            ? entry.specs[i].value
+                            : entry.specs[i].label,
+                        entry.specs[i].label.isNotEmpty
+                            ? entry.specs[i].label
+                            : entry.title,
                       ),
                     ),
+                  ],
                 ],
                 if (entry.group == PersonalInfoGroup.size &&
-                    entry.specs.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final spec in entry.specs)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest
-                                .withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: RichText(
-                            text: TextSpan(
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: scheme.onSurface,
-                              ),
-                              children: [
-                                if (spec.label.isNotEmpty)
+                    entry.specs.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final spec in entry.specs)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest
+                                  .withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurface,
+                                ),
+                                children: [
+                                  if (spec.label.isNotEmpty)
+                                    TextSpan(
+                                      text: '${spec.label} ',
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   TextSpan(
-                                    text: '${spec.label} ',
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontWeight: FontWeight.w600,
+                                    text: spec.value,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                TextSpan(
-                                  text: spec.value,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
+                ],
                 if (entry.note.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     entry.note,
-                    style: TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(fontSize: 11.5, color: muted),
                   ),
                 ],
               ],
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CompactCustomSpecRow extends StatelessWidget {
+  const _CompactCustomSpecRow({
+    required this.spec,
+    required this.onCopy,
+  });
+
+  final InfoSpecField spec;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    final hasBoth = spec.label.isNotEmpty && spec.value.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 4, 0, 4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          if (hasBoth) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: Text(
+                spec.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                spec.value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                  height: 1.25,
+                ),
+              ),
+            ),
+          ] else
+            Expanded(
+              child: Text(
+                spec.value.isNotEmpty ? spec.value : spec.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                  height: 1.25,
+                ),
+              ),
+            ),
+          IconButton(
+            tooltip: '单独复制',
+            icon: Icon(
+              LucideIcons.copy,
+              size: 15,
+              color: scheme.primary,
+            ),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(
+              minWidth: 34,
+              minHeight: 30,
+            ),
+            padding: EdgeInsets.zero,
+            onPressed: onCopy,
+          ),
+        ],
       ),
     );
   }

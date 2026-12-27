@@ -146,11 +146,13 @@ void main() {
     expect(find.text('选择本地 .md 文件'), findsOneWidget);
     expect(find.text('添加物品'), findsNothing);
 
-    // Switch to 物品
+    // Switch to 物品 (no 全部 tab, no redundant 添加物品 button)
     await tester.tap(find.text('物品'));
     await tester.pumpAndSettle();
-    expect(find.text('添加物品'), findsOneWidget);
+    expect(find.text('全部'), findsNothing);
+    expect(find.text('添加物品'), findsNothing);
     expect(find.text('药食'), findsOneWidget);
+    expect(find.text('电子产品'), findsOneWidget);
     expect(find.text('选择本地 .md 文件'), findsNothing);
   });
 

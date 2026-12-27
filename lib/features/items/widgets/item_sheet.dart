@@ -1,14 +1,22 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/icons/habit_glyph.dart';
+import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_date_picker.dart';
+import 'package:streak/core/widgets/photo_viewer.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/items/widgets/item_icon_picker.dart';
 
 Future<void> showItemSheet(
   BuildContext context, {
@@ -67,6 +75,9 @@ class _ItemSheetState extends State<_ItemSheet> {
   late int _billingIntervalMonths;
   late bool _autoRenew;
   late String _currency;
+  late String _iconKey;
+  late String _photoPath;
+  late String _photoHash;
   String? _nameError;
   String? _cycleError;
   String? _intervalError;
@@ -106,6 +117,9 @@ class _ItemSheetState extends State<_ItemSheet> {
     );
     _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
     _autoRenew = e?.autoRenew ?? false;
+    _iconKey = e?.iconKey ?? '';
+    _photoPath = e?.photoPath ?? '';
+    _photoHash = e?.photoHash ?? '';
     _openedDate = e?.openedDate;
     _purchaseDate = e?.purchaseDate;
     _lastRenewedDate = e?.lastRenewedDate ??
@@ -237,6 +251,48 @@ class _ItemSheetState extends State<_ItemSheet> {
     return null;
   }
 
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await File(picked.path).readAsBytes();
+      final digest = sha256.convert(bytes).toString();
+      final root = await appDataDir();
+      final itemsDir = Directory('${root.path}/items');
+      if (!itemsDir.existsSync()) itemsDir.createSync(recursive: true);
+      final dot = picked.path.lastIndexOf('.');
+      final rawExt = dot > 0 ? picked.path.substring(dot + 1).toLowerCase() : '';
+      const allowedExts = {'jpg', 'jpeg', 'png', 'webp'};
+      final ext = allowedExts.contains(rawExt) ? '.$rawExt' : '.jpg';
+      final dest = '${itemsDir.path}/item_${digest.substring(0, 16)}$ext';
+      final target = File(dest);
+      if (!target.existsSync()) {
+        await target.writeAsBytes(bytes, flush: true);
+      }
+      if (!mounted) return;
+      setState(() {
+        _photoPath = dest;
+        _photoHash = digest;
+      });
+    } catch (_) {
+      if (mounted) AppSnackbar.warning(context, '未能选择图片');
+    }
+  }
+
+  Future<void> _pickIcon() async {
+    final picked = await showItemIconPicker(
+      context,
+      currentKey: _iconKey,
+      category: _category,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _iconKey = picked);
+  }
+
   Future<void> _save() async {
     String? nameErr;
     String? cycleErr;
@@ -338,6 +394,9 @@ class _ItemSheetState extends State<_ItemSheet> {
         price: keepPrice && price != null && price > 0 ? price : null,
         currency: _category == ItemCategory.subscription ? _currency : 'CNY',
         exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
+        iconKey: _iconKey,
+        photoPath: _photoPath,
+        photoHash: _photoPath.isEmpty ? '' : _photoHash,
       );
     } else {
       await controller.updateItem(
@@ -387,6 +446,9 @@ class _ItemSheetState extends State<_ItemSheet> {
           clearPrice: !keepPrice || price == null || price <= 0,
           currency: _category == ItemCategory.subscription ? _currency : 'CNY',
           exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
+          iconKey: _iconKey,
+          photoPath: _photoPath,
+          photoHash: _photoPath.isEmpty ? '' : _photoHash,
         ),
       );
     }
@@ -442,7 +504,6 @@ class _ItemSheetState extends State<_ItemSheet> {
           children: [
             SheetTitle(
               widget.editing == null ? '新建物品与周期提醒' : '编辑${_category.label}',
-              subtitle: '支持药食、电子保修、耗材换新、订阅费用与证件到期',
             ),
             const SizedBox(height: 14),
             Wrap(
@@ -458,20 +519,122 @@ class _ItemSheetState extends State<_ItemSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _nameCtrl,
-              autofocus: widget.editing == null,
-              decoration: InputDecoration(
-                labelText: '名称',
-                errorText: _nameError,
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onChanged: (_) {
-                if (_nameError != null) setState(() => _nameError = null);
-              },
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickIcon,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: scheme.primary.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: _iconKey.isNotEmpty
+                        ? HabitGlyph(
+                            glyph: _iconKey,
+                            size: 22,
+                            color: scheme.primary,
+                          )
+                        : Icon(
+                            defaultItemCategoryIcon(_category),
+                            size: 22,
+                            color: scheme.primary,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _nameCtrl,
+                    autofocus: widget.editing == null,
+                    decoration: InputDecoration(
+                      labelText: '名称',
+                      errorText: _nameError,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _pickIcon,
+                  icon: const Icon(LucideIcons.sparkles, size: 15),
+                  label: Text(_iconKey.isEmpty ? '自选图标' : '更换图标'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _pickPhoto(ImageSource.gallery),
+                  icon: const Icon(LucideIcons.image, size: 15),
+                  label: Text(_photoPath.isEmpty ? '添加图片' : '更换图片'),
+                ),
+                IconButton(
+                  tooltip: '拍照',
+                  icon: const Icon(LucideIcons.camera, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _pickPhoto(ImageSource.camera),
+                ),
+              ],
+            ),
+            if (_photoPath.isNotEmpty && File(_photoPath).existsSync()) ...[
+              const SizedBox(height: 8),
+              Stack(
+                children: [
+                  GestureDetector(
+                    onTap: () => showPhotoViewer(
+                      context,
+                      [PhotoShot(path: _photoPath, text: _nameCtrl.text.trim())],
+                      0,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        File(_photoPath),
+                        height: 120,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() {
+                          _photoPath = '';
+                          _photoHash = '';
+                        }),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(LucideIcons.x, size: 15, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             Text('分组标签（可选，同标签自动分组）', style: sheetLabelStyle(context)),
             const SizedBox(height: 6),
