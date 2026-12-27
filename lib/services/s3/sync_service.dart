@@ -5,12 +5,14 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/utils/app_dirs.dart';
+import 'package:streak/features/body/data/body_fat_entry.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/packing/data/packing_list.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
@@ -112,12 +114,15 @@ class SyncService {
     final remoteCategories = parseList(remote['categories'], Category.fromMap);
     final remoteFocus = parseList(remote['focus'], FocusSession.fromMap);
     final remoteWeights = parseList(remote['weights'], WeightEntry.fromMap);
+    final remoteBodyFats = parseList(remote['bodyFats'], BodyFatEntry.fromMap);
     final remoteMeals = parseList(remote['meals'], MealEntry.fromMap)
         .map((m) => m.copyWith(photoPath: ''))
         .toList();
     final remoteItems = parseList(remote['items'], TrackedItem.fromMap)
         .map((i) => i.copyWith(photoPath: ''))
         .toList();
+    final remoteItemCategories =
+        parseList(remote['itemCategories'], ItemGroupCategory.fromMap);
     final remotePersonalInfo =
         parseList(remote['personalInfo'], PersonalInfoEntry.fromMap);
     final remotePackingLists =
@@ -131,8 +136,10 @@ class SyncService {
     final localCategories = LocalStore.readCategories();
     final localFocus = LocalStore.readFocusSessions();
     final localWeights = LocalStore.readWeights();
+    final localBodyFats = LocalStore.readBodyFats();
     final localMeals = await _ensureLocalMealHashes(LocalStore.readMeals());
     final localItems = await _ensureLocalItemHashes(LocalStore.readItems());
+    final localItemCategories = LocalStore.readItemCategories();
     final localPersonalInfo = LocalStore.readPersonalInfos();
     final localPackingLists = LocalStore.readPackingLists();
 
@@ -167,6 +174,12 @@ class SyncService {
       idOf: (e) => e.id,
       updatedAtOf: (e) => e.updatedAt,
     );
+    final mergedBodyFats = SyncMerger.mergeById<BodyFatEntry>(
+      localBodyFats,
+      remoteBodyFats,
+      idOf: (e) => e.id,
+      updatedAtOf: (e) => e.updatedAt,
+    );
     var mergedMeals = SyncMerger.mergeById<MealEntry>(
       localMeals,
       remoteMeals,
@@ -176,6 +189,12 @@ class SyncService {
     var mergedItems = SyncMerger.mergeById<TrackedItem>(
       localItems,
       remoteItems,
+      idOf: (e) => e.id,
+      updatedAtOf: (e) => e.updatedAt,
+    );
+    final mergedItemCategories = SyncMerger.mergeById<ItemGroupCategory>(
+      localItemCategories,
+      remoteItemCategories,
       idOf: (e) => e.id,
       updatedAtOf: (e) => e.updatedAt,
     );
@@ -422,11 +441,17 @@ class SyncService {
       for (final w in mergedWeights) {
         await LocalStore.writeWeight(w);
       }
+      for (final bf in mergedBodyFats) {
+        await LocalStore.writeBodyFat(bf);
+      }
       for (final m in mergedMeals) {
         await LocalStore.writeMeal(m);
       }
       for (final i in mergedItems) {
         await LocalStore.writeItem(i);
+      }
+      for (final ic in mergedItemCategories) {
+        await LocalStore.writeItemCategory(ic);
       }
       for (final p in mergedPersonalInfo) {
         await LocalStore.writePersonalInfo(p);
@@ -461,12 +486,14 @@ class SyncService {
       'categories': [for (final c in mergedCategories) c.toMap()],
       'focus': [for (final f in mergedFocus) f.toMap()],
       'weights': [for (final w in mergedWeights) w.toMap()],
+      'bodyFats': [for (final bf in mergedBodyFats) bf.toMap()],
       'meals': [
         for (final m in mergedMeals) m.copyWith(photoPath: '').toMap(),
       ],
       'items': [
         for (final i in mergedItems) i.copyWith(photoPath: '').toMap(),
       ],
+      'itemCategories': [for (final ic in mergedItemCategories) ic.toMap()],
       'personalInfo': [for (final p in mergedPersonalInfo) p.toMap()],
       'packingLists': [for (final pl in mergedPackingLists) pl.toMap()],
     };
@@ -481,12 +508,14 @@ class SyncService {
 
     final totalPulled = remoteHabits.length +
         remoteWeights.length +
+        remoteBodyFats.length +
         remoteMeals.length +
         remoteItems.length +
         remotePersonalInfo.length +
         remotePackingLists.length;
     final totalPushed = mergedHabits.length +
         mergedWeights.length +
+        mergedBodyFats.length +
         mergedMeals.length +
         mergedItems.length +
         mergedPersonalInfo.length +

@@ -735,12 +735,21 @@ class HabitsController extends ChangeNotifier {
     final weightsById = replace
         ? const <String, DateTime>{}
         : {for (final w in LocalStore.readWeights()) w.id: w.updatedAt};
+    final bodyFatsById = replace
+        ? const <String, DateTime>{}
+        : {for (final b in LocalStore.readBodyFats()) b.id: b.updatedAt};
     final mealsById = replace
         ? const <String, DateTime>{}
         : {for (final m in LocalStore.readMeals()) m.id: m.updatedAt};
     final itemsById = replace
         ? const <String, DateTime>{}
         : {for (final i in LocalStore.readItems()) i.id: i.updatedAt};
+    final itemCatsById = replace
+        ? const <String, DateTime>{}
+        : {
+            for (final c in LocalStore.readItemCategories())
+              c.id: c.updatedAt,
+          };
     final infoById = replace
         ? const <String, DateTime>{}
         : {for (final p in LocalStore.readPersonalInfos()) p.id: p.updatedAt};
@@ -771,6 +780,12 @@ class HabitsController extends ChangeNotifier {
         await LocalStore.writeWeight(weight);
       }
     }
+    for (final bf in data.bodyFats) {
+      final existing = bodyFatsById[bf.id];
+      if (existing == null || bf.updatedAt.isAfter(existing)) {
+        await LocalStore.writeBodyFat(bf);
+      }
+    }
     for (final meal in data.meals) {
       final existing = mealsById[meal.id];
       if (existing == null || meal.updatedAt.isAfter(existing)) {
@@ -781,6 +796,12 @@ class HabitsController extends ChangeNotifier {
       final existing = itemsById[item.id];
       if (existing == null || item.updatedAt.isAfter(existing)) {
         await LocalStore.writeItem(item);
+      }
+    }
+    for (final cat in data.itemCategories) {
+      final existing = itemCatsById[cat.id];
+      if (existing == null || cat.updatedAt.isAfter(existing)) {
+        await LocalStore.writeItemCategory(cat);
       }
     }
     for (final info in data.personalInfo) {

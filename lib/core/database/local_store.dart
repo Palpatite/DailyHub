@@ -7,12 +7,14 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:streak/core/database/data_location.dart';
 import 'package:streak/core/utils/app_dirs.dart';
+import 'package:streak/features/body/data/body_fat_entry.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/packing/data/packing_list.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
@@ -30,8 +32,10 @@ class LocalStore {
   static const _todosBox = 'todos';
   static const _todoTagsBox = 'todo_tags';
   static const _weightsBox = 'weights';
+  static const _bodyFatsBox = 'body_fats';
   static const _mealsBox = 'meals';
   static const _itemsBox = 'items';
+  static const _itemCategoriesBox = 'item_categories';
   static const _personalInfoBox = 'personal_info';
   static const _packingListsBox = 'packing_lists';
   static const _changesKey = 'syncChanges';
@@ -50,8 +54,10 @@ class LocalStore {
   static late Box _todos;
   static late Box _todoTags;
   static late Box _weights;
+  static late Box _bodyFats;
   static late Box _meals;
   static late Box _items;
+  static late Box _itemCategories;
   static late Box _personalInfo;
   static late Box _packingLists;
 
@@ -238,8 +244,10 @@ class LocalStore {
     _todosStamp = _stampOf(_todos);
     _todoTags = await Hive.openBox(_todoTagsBox);
     _weights = await Hive.openBox(_weightsBox);
+    _bodyFats = await Hive.openBox(_bodyFatsBox);
     _meals = await Hive.openBox(_mealsBox);
     _items = await Hive.openBox(_itemsBox);
+    _itemCategories = await Hive.openBox(_itemCategoriesBox);
     _personalInfo = await Hive.openBox(_personalInfoBox);
     _packingLists = await Hive.openBox(_packingListsBox);
     final movedFrom = DataLocation.rewriteFrom;
@@ -263,8 +271,10 @@ class LocalStore {
     _todosStamp = _stampOf(_todos);
     _todoTags = await Hive.openBox(_todoTagsBox);
     _weights = await Hive.openBox(_weightsBox);
+    _bodyFats = await Hive.openBox(_bodyFatsBox);
     _meals = await Hive.openBox(_mealsBox);
     _items = await Hive.openBox(_itemsBox);
+    _itemCategories = await Hive.openBox(_itemCategoriesBox);
     _personalInfo = await Hive.openBox(_personalInfoBox);
     _packingLists = await Hive.openBox(_packingListsBox);
   }
@@ -280,8 +290,10 @@ class LocalStore {
       _todos,
       _todoTags,
       _weights,
+      _bodyFats,
       _meals,
       _items,
+      _itemCategories,
       _personalInfo,
       _packingLists,
     ]) {
@@ -615,6 +627,25 @@ class LocalStore {
     await _touch([entry.id]);
   }
 
+  static List<BodyFatEntry> readBodyFats() {
+    final result = <BodyFatEntry>[];
+    for (final raw in _bodyFats.values) {
+      try {
+        result.add(
+          BodyFatEntry.fromMap(Map<String, dynamic>.from(raw as Map)),
+        );
+      } catch (e) {
+        debugPrint('Skipped an unreadable body fat entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writeBodyFat(BodyFatEntry entry) async {
+    await _bodyFats.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
   static List<MealEntry> readMeals() {
     final result = <MealEntry>[];
     for (final raw in _meals.values) {
@@ -647,6 +678,25 @@ class LocalStore {
   static Future<void> writeItem(TrackedItem item) async {
     await _items.put(item.id, item.toMap());
     await _touch([item.id]);
+  }
+
+  static List<ItemGroupCategory> readItemCategories() {
+    final result = <ItemGroupCategory>[];
+    for (final raw in _itemCategories.values) {
+      try {
+        result.add(
+          ItemGroupCategory.fromMap(Map<String, dynamic>.from(raw as Map)),
+        );
+      } catch (e) {
+        debugPrint('Skipped an unreadable item category: $e');
+      }
+    }
+    return result;
+  }
+
+  static Future<void> writeItemCategory(ItemGroupCategory cat) async {
+    await _itemCategories.put(cat.id, cat.toMap());
+    await _touch([cat.id]);
   }
 
   static List<PersonalInfoEntry> readPersonalInfos() {
@@ -695,8 +745,10 @@ class LocalStore {
     await _todoTags.clear();
     await _categories.clear();
     await _weights.clear();
+    await _bodyFats.clear();
     await _meals.clear();
     await _items.clear();
+    await _itemCategories.clear();
     await _personalInfo.clear();
     await _packingLists.clear();
   }
@@ -709,8 +761,10 @@ class LocalStore {
     await _todoTags.clear();
     await _categories.clear();
     await _weights.clear();
+    await _bodyFats.clear();
     await _meals.clear();
     await _items.clear();
+    await _itemCategories.clear();
     await _personalInfo.clear();
     await _packingLists.clear();
     await _settings.clear();

@@ -24,8 +24,10 @@ import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
 import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/widgets/celebration_overlay.dart';
+import 'package:streak/features/body/pages/body_fat_details_page.dart';
 import 'package:streak/features/body/pages/meal_details_page.dart';
 import 'package:streak/features/body/pages/weight_details_page.dart';
+import 'package:streak/features/body/widgets/body_fat_sheet.dart';
 import 'package:streak/features/body/widgets/body_today_cards.dart';
 import 'package:streak/features/body/widgets/meal_sheet.dart';
 import 'package:streak/features/body/widgets/weight_sheet.dart';
@@ -106,7 +108,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
   String _search = '';
   late HeatmapMode _mode;
   _TodaySection _section = _TodaySection.habits;
-  BodySectionFilter _bodyFilter = BodySectionFilter.all;
+  BodySectionFilter _bodyFilter = BodySectionFilter.weight;
   bool _reordering = false;
 
   final Map<String, bool> _frozen = {};
@@ -869,10 +871,14 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                             onOpenWeightDetails: () => AppNavigator.push(
                               WeightDetailsPage(initialMode: _mode),
                             ),
+                            onOpenBodyFatDetails: () => AppNavigator.push(
+                              const BodyFatDetailsPage(),
+                            ),
                             onOpenMealDetails: () => AppNavigator.push(
                               const MealDetailsPage(),
                             ),
                             onQuickAddWeight: () => showWeightSheet(context),
+                            onQuickAddBodyFat: () => showBodyFatSheet(context),
                             onQuickAddMeal: () => showMealSheet(context),
                           ),
                         ],
@@ -1007,6 +1013,11 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           icon: LucideIcons.scale,
           label: '记录体重',
           onTap: () => showWeightSheet(context),
+        ),
+        (
+          icon: LucideIcons.percent,
+          label: '记录体脂率',
+          onTap: () => showBodyFatSheet(context),
         ),
         (
           icon: LucideIcons.utensils,
@@ -1417,14 +1428,14 @@ class _BodyFilterBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         children: [
           _Chip(
-            label: '全部',
-            active: selected == BodySectionFilter.all,
-            onTap: () => onSelected(BodySectionFilter.all),
-          ),
-          _Chip(
             label: '体重',
             active: selected == BodySectionFilter.weight,
             onTap: () => onSelected(BodySectionFilter.weight),
+          ),
+          _Chip(
+            label: '体脂率',
+            active: selected == BodySectionFilter.bodyFat,
+            onTap: () => onSelected(BodySectionFilter.bodyFat),
           ),
           _Chip(
             label: '饮食',

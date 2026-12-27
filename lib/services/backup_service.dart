@@ -11,8 +11,10 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:streak/core/database/local_store.dart';
+import 'package:streak/features/body/data/body_fat_entry.dart';
 import 'package:streak/features/body/data/meal_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/packing/data/packing_list.dart';
 import 'package:streak/features/personal_info/data/personal_info_entry.dart';
@@ -40,8 +42,10 @@ class BackupData {
     required this.todoTags,
     required this.categories,
     this.weights = const [],
+    this.bodyFats = const [],
     this.meals = const [],
     this.items = const [],
+    this.itemCategories = const [],
     this.personalInfo = const [],
     this.packingLists = const [],
     required this.skipped,
@@ -61,8 +65,10 @@ class BackupData {
   final List<TodoTag> todoTags;
   final List<Category> categories;
   final List<WeightEntry> weights;
+  final List<BodyFatEntry> bodyFats;
   final List<MealEntry> meals;
   final List<TrackedItem> items;
+  final List<ItemGroupCategory> itemCategories;
   final List<PersonalInfoEntry> personalInfo;
   final List<PackingList> packingLists;
   final int skipped;
@@ -80,8 +86,10 @@ class BackupData {
       focus.isEmpty &&
       todos.isEmpty &&
       weights.isEmpty &&
+      bodyFats.isEmpty &&
       meals.isEmpty &&
       items.isEmpty &&
+      itemCategories.isEmpty &&
       personalInfo.isEmpty &&
       packingLists.isEmpty;
 }
@@ -111,8 +119,12 @@ class BackupService {
         'todos': LocalStore.readTodos().map((t) => t.toMap()).toList(),
         'todoTags': LocalStore.readTodoTags().map((t) => t.toMap()).toList(),
         'weights': LocalStore.readWeights().map((w) => w.toMap()).toList(),
+        'bodyFats': LocalStore.readBodyFats().map((b) => b.toMap()).toList(),
         'meals': LocalStore.readMeals().map((m) => m.toMap()).toList(),
         'items': LocalStore.readItems().map((i) => i.toMap()).toList(),
+        'itemCategories': LocalStore.readItemCategories()
+            .map((c) => c.toMap())
+            .toList(),
         'personalInfo':
             LocalStore.readPersonalInfos().map((p) => p.toMap()).toList(),
         'packingLists':
@@ -149,8 +161,10 @@ class BackupService {
       LocalStore.readTodos().isNotEmpty ||
       LocalStore.readFocusSessions().isNotEmpty ||
       LocalStore.readWeights().isNotEmpty ||
+      LocalStore.readBodyFats().isNotEmpty ||
       LocalStore.readMeals().isNotEmpty ||
       LocalStore.readItems().isNotEmpty ||
+      LocalStore.readItemCategories().isNotEmpty ||
       LocalStore.readPersonalInfos().isNotEmpty ||
       LocalStore.readPackingLists().isNotEmpty;
 
@@ -441,8 +455,10 @@ class BackupService {
       todoTags: collect(root['todoTags'], TodoTag.fromMap),
       categories: collect(root['categories'], Category.fromMap),
       weights: collect(root['weights'], WeightEntry.fromMap),
+      bodyFats: collect(root['bodyFats'], BodyFatEntry.fromMap),
       meals: collect(root['meals'], MealEntry.fromMap),
       items: collect(root['items'], TrackedItem.fromMap),
+      itemCategories: collect(root['itemCategories'], ItemGroupCategory.fromMap),
       personalInfo: collect(root['personalInfo'], PersonalInfoEntry.fromMap),
       packingLists: collect(root['packingLists'], PackingList.fromMap),
       skipped: skipped,

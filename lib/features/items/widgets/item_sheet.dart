@@ -12,11 +12,16 @@ import 'package:streak/core/icons/habit_glyph.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/utils/biometric_guard.dart';
+import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/photo_viewer.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
+import 'package:streak/features/habits/data/category.dart';
+import 'package:streak/features/habits/widgets/color_picker.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
+import 'package:streak/features/items/widgets/item_group_category_sheet.dart';
 import 'package:streak/features/items/widgets/item_icon_picker.dart';
 
 Future<void> showItemSheet(
@@ -84,6 +89,8 @@ class _ItemSheetState extends State<_ItemSheet> {
   late bool _autoRenew;
   late String _currency;
   late String _iconKey;
+  int? _colorValue;
+  bool _showColorPicker = false;
   late String _photoPath;
   late String _photoHash;
   String? _nameError;
@@ -127,6 +134,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     _billingMode = e?.billingMode ?? SubscriptionBillingMode.monthly;
     _autoRenew = e?.autoRenew ?? false;
     _iconKey = e?.iconKey ?? '';
+    _colorValue = e?.colorValue;
     _photoPath = e?.photoPath ?? '';
     _photoHash = e?.photoHash ?? '';
     _openedDate = e?.openedDate;
@@ -184,6 +192,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     final today = DateTime(now.year, now.month, now.day);
     setState(() {
       _category = next;
+      _tagCtrl.clear();
       if (widget.editing == null) {
         _remindDays = next.defaultRemindDays;
         _remindCtrl.text = '$_remindDays';
@@ -366,6 +375,10 @@ class _ItemSheetState extends State<_ItemSheet> {
         : CurrencyPreset.of(_currency).defaultRateToCny;
 
     final controller = context.read<ItemsController>();
+    final cleanTag = _tagCtrl.text.trim();
+    if (cleanTag.isNotEmpty) {
+      await controller.ensureGroupCategory(_category, cleanTag);
+    }
     final editing = widget.editing;
     final keepLocation = _category == ItemCategory.medicine ||
         _category == ItemCategory.document;
@@ -405,6 +418,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         currency: _category == ItemCategory.subscription ? _currency : 'CNY',
         exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
         iconKey: _iconKey,
+        colorValue: _colorValue,
         photoPath: _photoPath,
         photoHash: _photoPath.isEmpty ? '' : _photoHash,
         documentNumber:
@@ -459,6 +473,8 @@ class _ItemSheetState extends State<_ItemSheet> {
           currency: _category == ItemCategory.subscription ? _currency : 'CNY',
           exchangeRate: _category == ItemCategory.subscription ? rate : 1.0,
           iconKey: _iconKey,
+          colorValue: _colorValue,
+          clearColorValue: _colorValue == null,
           photoPath: _photoPath,
           photoHash: _photoPath.isEmpty ? '' : _photoHash,
           documentNumber: _category == ItemCategory.document
@@ -475,21 +491,76 @@ class _ItemSheetState extends State<_ItemSheet> {
     );
   }
 
-  List<String> _suggestedTags(BuildContext context) {
-    final existing = context
-        .read<ItemsController>()
-        .allItems
-        .where((i) => i.category == _category && i.tag.trim().isNotEmpty)
-        .map((i) => i.tag.trim())
-        .toSet();
-    final defaults = switch (_category) {
-      ItemCategory.medicine => const ['常备药', '保健品', '零食', '饮品'],
-      ItemCategory.electronics => const ['办公', '影音', '数码配件'],
-      ItemCategory.consumable => const ['个护', '家电', '日用'],
-      ItemCategory.subscription => const ['AI', '影音', '云服务', '效率'],
-      ItemCategory.document => const ['出行', '身份', '驾照'],
-    };
-    return {...existing, ...defaults}.toList(growable: false);
+  Future<void> _createCustomCategory() async {
+    final created = await showItemGroupCategorySheet(
+      context,
+      scope: _category,
+    );
+    if (created == null || !mounted) return;
+    final saved = await context.read<ItemsController>().upsertGroupCategory(created);
+    if (!mounted) return;
+    setState(() => _tagCtrl.text = saved.name);
+  }
+
+  Future<void> _editOrDeleteCategory(ItemGroupCategory cat) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(LucideIcons.pencil, size: 19),
+              title: Text('编辑分类「${cat.name}」'),
+              onTap: () => Navigator.of(sheetCtx).pop('edit'),
+            ),
+            ListTile(
+              leading: Icon(
+                LucideIcons.trash2,
+                size: 19,
+                color: sheetCtx.colors.error,
+              ),
+              title: Text(
+                '删除分类',
+                style: TextStyle(color: sheetCtx.colors.error),
+              ),
+              onTap: () => Navigator.of(sheetCtx).pop('delete'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final ctrl = context.read<ItemsController>();
+    if (action == 'edit') {
+      final edited = await showItemGroupCategorySheet(
+        context,
+        scope: _category,
+        initial: cat,
+      );
+      if (edited == null || !mounted) return;
+      final saved = await ctrl.upsertGroupCategory(edited);
+      if (mounted && _tagCtrl.text.trim() == cat.name) {
+        setState(() => _tagCtrl.text = saved.name);
+      }
+    } else if (action == 'delete') {
+      final ok = await showAppConfirmDialog(
+        context,
+        title: '删除分类',
+        message: '确定删除分类「${cat.name}」吗？该分类下物品将移至未分组。',
+        confirmLabel: '删除',
+        icon: LucideIcons.trash2,
+      );
+      if (ok == true && mounted) {
+        await ctrl.deleteGroupCategory(cat.id);
+        if (_tagCtrl.text.trim() == cat.name) {
+          setState(() => _tagCtrl.text = '');
+        }
+      }
+    }
   }
 
   String get _expiryLabel => switch (_category) {
@@ -544,10 +615,16 @@ class _ItemSheetState extends State<_ItemSheet> {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: 0.14),
+                      color: (_colorValue != null
+                              ? Color(_colorValue!)
+                              : scheme.primary)
+                          .withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: scheme.primary.withValues(alpha: 0.3),
+                        color: (_colorValue != null
+                                ? Color(_colorValue!)
+                                : scheme.primary)
+                            .withValues(alpha: 0.35),
                       ),
                     ),
                     alignment: Alignment.center,
@@ -555,12 +632,16 @@ class _ItemSheetState extends State<_ItemSheet> {
                         ? HabitGlyph(
                             glyph: _iconKey,
                             size: 22,
-                            color: scheme.primary,
+                            color: _colorValue != null
+                                ? Color(_colorValue!)
+                                : scheme.primary,
                           )
                         : Icon(
                             defaultItemCategoryIcon(_category),
                             size: 22,
-                            color: scheme.primary,
+                            color: _colorValue != null
+                                ? Color(_colorValue!)
+                                : scheme.primary,
                           ),
                   ),
                 ),
@@ -596,9 +677,24 @@ class _ItemSheetState extends State<_ItemSheet> {
                   label: Text(_iconKey.isEmpty ? '自选图标' : '更换图标'),
                 ),
                 OutlinedButton.icon(
+                  onPressed: () =>
+                      setState(() => _showColorPicker = !_showColorPicker),
+                  icon: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: _colorValue != null
+                          ? Color(_colorValue!)
+                          : scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  label: Text(_colorValue == null ? '图标颜色' : '更改颜色'),
+                ),
+                OutlinedButton.icon(
                   onPressed: () => _pickPhoto(ImageSource.gallery),
                   icon: const Icon(LucideIcons.image, size: 15),
-                  label: Text(_photoPath.isEmpty ? '添加图片' : '更换图片'),
+                  label: Text(_photoPath.isEmpty ? '封面图片' : '更换封面'),
                 ),
                 IconButton(
                   tooltip: '拍照',
@@ -608,6 +704,40 @@ class _ItemSheetState extends State<_ItemSheet> {
                 ),
               ],
             ),
+            if (_showColorPicker) ...[
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Text('图标颜色', style: sheetLabelStyle(context)),
+                          const Spacer(),
+                          if (_colorValue != null)
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _colorValue = null),
+                              child: const Text('恢复默认'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ColorPicker(
+                        selected: _colorValue != null
+                            ? Color(_colorValue!)
+                            : scheme.primary,
+                        onSelected: (c) =>
+                            setState(() => _colorValue = c.toARGB32()),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             if (_photoPath.isNotEmpty && File(_photoPath).existsSync()) ...[
               const SizedBox(height: 8),
               Stack(
@@ -619,10 +749,10 @@ class _ItemSheetState extends State<_ItemSheet> {
                       0,
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       child: Image.file(
                         File(_photoPath),
-                        height: 120,
+                        height: 128,
                         width: double.infinity,
                         fit: BoxFit.cover,
                       ),
@@ -650,33 +780,76 @@ class _ItemSheetState extends State<_ItemSheet> {
                 ],
               ),
             ],
-            const SizedBox(height: 10),
-            Text('分组标签（可选，同标签自动分组）', style: sheetLabelStyle(context)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            const SizedBox(height: 12),
+            Row(
               children: [
-                for (final t in _suggestedTags(context))
-                  ChoiceChip(
-                    label: Text(t, style: const TextStyle(fontSize: 12)),
-                    selected: _tagCtrl.text.trim() == t,
-                    onSelected: (sel) => setState(() {
-                      _tagCtrl.text = sel ? t : '';
-                    }),
+                Text('分类', style: sheetLabelStyle(context)),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _createCustomCategory,
+                  icon: const Icon(LucideIcons.plus, size: 14),
+                  label: const Text('自定义分类'),
+                  style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _tagCtrl,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: '自定义标签',
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
+            const SizedBox(height: 4),
+            Builder(
+              builder: (context) {
+                final itemsCtrl = context.watch<ItemsController>();
+                final savedCats = itemsCtrl.groupCategoriesFor(_category);
+                final savedNames = {for (final c in savedCats) c.name};
+                final suggestions = ItemGroupCategory.suggestionsFor(_category)
+                    .where((s) => !savedNames.contains(s.name))
+                    .toList();
+                final selectedName = _tagCtrl.text.trim();
+                return Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final cat in savedCats)
+                      GestureDetector(
+                        onLongPress: () => _editOrDeleteCategory(cat),
+                        child: ChoiceChip(
+                          avatar: Icon(
+                            CategoryIcons.resolve(cat.icon),
+                            size: 14,
+                            color: cat.color,
+                          ),
+                          label: Text(
+                            cat.name,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          selected: selectedName == cat.name,
+                          onSelected: (sel) => setState(() {
+                            _tagCtrl.text = sel ? cat.name : '';
+                          }),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    for (final sug in suggestions)
+                      ChoiceChip(
+                        avatar: Icon(
+                          CategoryIcons.resolve(sug.icon),
+                          size: 14,
+                          color: Color(sug.color),
+                        ),
+                        label: Text(
+                          sug.name,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        selected: selectedName == sug.name,
+                        onSelected: (sel) => setState(() {
+                          _tagCtrl.text = sel ? sug.name : '';
+                        }),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
 

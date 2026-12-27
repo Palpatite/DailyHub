@@ -6,12 +6,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
+import 'package:streak/features/body/data/body_fat_entry.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
+import 'package:streak/features/body/state/body_fat_controller.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/habits/widgets/habit_heatmap.dart';
 
-enum BodySectionFilter { all, weight, meal }
+enum BodySectionFilter { weight, bodyFat, meal }
 
 class BodyTodayCards extends StatelessWidget {
   const BodyTodayCards({
@@ -20,8 +22,10 @@ class BodyTodayCards extends StatelessWidget {
     required this.filter,
     required this.compact,
     required this.onOpenWeightDetails,
+    required this.onOpenBodyFatDetails,
     required this.onOpenMealDetails,
     required this.onQuickAddWeight,
+    required this.onQuickAddBodyFat,
     required this.onQuickAddMeal,
   });
 
@@ -29,23 +33,22 @@ class BodyTodayCards extends StatelessWidget {
   final BodySectionFilter filter;
   final bool compact;
   final VoidCallback onOpenWeightDetails;
+  final VoidCallback onOpenBodyFatDetails;
   final VoidCallback onOpenMealDetails;
   final VoidCallback onQuickAddWeight;
+  final VoidCallback onQuickAddBodyFat;
   final VoidCallback onQuickAddMeal;
 
   @override
   Widget build(BuildContext context) {
     final weights = context.watch<WeightController>();
+    final bodyFats = Provider.of<BodyFatController?>(context);
     final meals = context.watch<MealsController>();
-    final showWeight =
-        filter == BodySectionFilter.all || filter == BodySectionFilter.weight;
-    final showMeal =
-        filter == BodySectionFilter.all || filter == BodySectionFilter.meal;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showWeight)
+        if (filter == BodySectionFilter.weight)
           _WeightTodayCard(
             controller: weights,
             mode: mode,
@@ -53,8 +56,15 @@ class BodyTodayCards extends StatelessWidget {
             onTap: onOpenWeightDetails,
             onQuickAdd: onQuickAddWeight,
           ),
-        if (showWeight && showMeal) const SizedBox(height: 12),
-        if (showMeal)
+        if (filter == BodySectionFilter.bodyFat && bodyFats != null)
+          _BodyFatTodayCard(
+            controller: bodyFats,
+            mode: mode,
+            compact: compact,
+            onTap: onOpenBodyFatDetails,
+            onQuickAdd: onQuickAddBodyFat,
+          ),
+        if (filter == BodySectionFilter.meal)
           _MealTodayCard(
             controller: meals,
             mode: mode,
@@ -63,6 +73,214 @@ class BodyTodayCards extends StatelessWidget {
             onQuickAdd: onQuickAddMeal,
           ),
       ],
+    );
+  }
+}
+
+class _BodyFatTodayCard extends StatelessWidget {
+  const _BodyFatTodayCard({
+    required this.controller,
+    required this.mode,
+    required this.compact,
+    required this.onTap,
+    required this.onQuickAdd,
+  });
+
+  final BodyFatController controller;
+  final HeatmapMode mode;
+  final bool compact;
+  final VoidCallback onTap;
+  final VoidCallback onQuickAdd;
+
+  List<BodyFatEntry> _scopedEntries(DateTime now) {
+    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
+    final start = switch (mode) {
+      HeatmapMode.week || HeatmapMode.mini =>
+        DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6)),
+      HeatmapMode.month => DateTime(now.year, now.month, 1),
+      HeatmapMode.year => DateTime(now.year, 1, 1),
+    };
+    return controller.inRange(start, todayEnd);
+  }
+
+  String get _periodLabel => switch (mode) {
+        HeatmapMode.week || HeatmapMode.mini => '近 7 天趋势',
+        HeatmapMode.month => '本月趋势',
+        HeatmapMode.year => '今年趋势',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    const accent = Color(0xFF0EA5E9);
+    final latest = controller.latest;
+    final delta = controller.deltaFromPrevious;
+    final scoped = _scopedEntries(AppClock.now());
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(LucideIcons.percent, color: accent, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '体脂率',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                            if (delta != null) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (delta <= 0
+                                          ? context.tokens.success
+                                          : context.tokens.warning)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)}%',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: delta <= 0
+                                        ? context.tokens.success
+                                        : context.tokens.warning,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          latest == null
+                              ? '尚未记录 · 点右侧 + 添加首条'
+                              : '${latest.bodyFatPercent.toStringAsFixed(1)}% · $_periodLabel',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: context.tokens.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: '记录体脂率',
+                    onPressed: onQuickAdd,
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                  ),
+                ],
+              ),
+              if (!compact) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 68,
+                  child: _MiniBodyFatSparkline(
+                    entries: scoped,
+                    accent: accent,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniBodyFatSparkline extends StatelessWidget {
+  const _MiniBodyFatSparkline({required this.entries, required this.accent});
+
+  final List<BodyFatEntry> entries;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entries.isEmpty) {
+      return Center(
+        child: Text(
+          '当前周期暂无体脂率记录',
+          style: TextStyle(fontSize: 12.5, color: context.tokens.muted),
+        ),
+      );
+    }
+
+    final spots = [
+      for (var i = 0; i < entries.length; i++)
+        FlSpot(i.toDouble(), entries[i].bodyFatPercent),
+    ];
+    final values = entries.map((e) => e.bodyFatPercent).toList();
+    final minV = values.reduce(math.min);
+    final maxV = values.reduce(math.max);
+    final span = math.max(maxV - minV, 1.0);
+    final minY = minV - span * 0.25;
+    final maxY = maxV + span * 0.25;
+
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: math.max(spots.length - 1, 1).toDouble(),
+        minY: minY,
+        maxY: maxY,
+        gridData: const FlGridData(show: false),
+        titlesData: const FlTitlesData(show: false),
+        borderData: FlBorderData(show: false),
+        lineTouchData: const LineTouchData(enabled: false),
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots.length == 1
+                ? [spots.first, FlSpot(1, spots.first.y)]
+                : spots,
+            isCurved: spots.length > 2,
+            color: accent,
+            barWidth: 2.4,
+            isStrokeCapRound: true,
+            dotData: FlDotData(show: spots.length <= 14),
+            belowBarData: BarAreaData(
+              show: true,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  accent.withValues(alpha: 0.22),
+                  accent.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

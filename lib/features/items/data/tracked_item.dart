@@ -115,6 +115,7 @@ class TrackedItem {
     this.currency = 'CNY',
     this.exchangeRate = 1.0,
     this.iconKey = '',
+    this.colorValue,
     this.photoPath = '',
     this.photoHash = '',
     this.documentNumber = '',
@@ -146,6 +147,7 @@ class TrackedItem {
   final String currency;
   final double exchangeRate;
   final String iconKey;
+  final int? colorValue;
   final String photoPath;
   final String photoHash;
   final String documentNumber;
@@ -290,6 +292,8 @@ class TrackedItem {
     String? currency,
     double? exchangeRate,
     String? iconKey,
+    int? colorValue,
+    bool clearColorValue = false,
     String? photoPath,
     String? photoHash,
     String? documentNumber,
@@ -328,6 +332,7 @@ class TrackedItem {
         currency: currency ?? this.currency,
         exchangeRate: exchangeRate ?? this.exchangeRate,
         iconKey: iconKey ?? this.iconKey,
+        colorValue: clearColorValue ? null : (colorValue ?? this.colorValue),
         photoPath: photoPath ?? this.photoPath,
         photoHash: photoHash ?? this.photoHash,
         documentNumber: documentNumber ?? this.documentNumber,
@@ -365,6 +370,7 @@ class TrackedItem {
         'currency': currency,
         'exchangeRate': exchangeRate,
         if (iconKey.isNotEmpty) 'iconKey': iconKey,
+        if (colorValue != null) 'colorValue': colorValue,
         if (photoPath.isNotEmpty) 'photoPath': photoPath,
         if (photoHash.isNotEmpty) 'photoHash': photoHash,
         if (documentNumber.isNotEmpty) 'documentNumber': documentNumber,
@@ -417,6 +423,7 @@ class TrackedItem {
           return raw.clamp(0.0001, 100000.0);
         }(),
         iconKey: (map['iconKey'] as String?) ?? '',
+        colorValue: (map['colorValue'] as num?)?.toInt(),
         photoPath: (map['photoPath'] as String?) ?? '',
         photoHash: (map['photoHash'] as String?) ?? '',
         documentNumber: (map['documentNumber'] as String?) ?? '',

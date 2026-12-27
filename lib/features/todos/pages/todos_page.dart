@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -14,9 +16,12 @@ import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
 import 'package:streak/core/widgets/section_label.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
+import 'package:streak/features/habits/data/category.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/features/items/state/items_controller.dart';
 import 'package:streak/features/items/widgets/item_archive_sheet.dart';
+import 'package:streak/features/items/widgets/item_group_category_sheet.dart';
 import 'package:streak/features/items/widgets/item_icon_picker.dart';
 import 'package:streak/features/items/widgets/item_sheet.dart';
 import 'package:streak/features/packing/state/packing_lists_controller.dart';
@@ -634,17 +639,42 @@ class _TodosPageState extends State<TodosPage> {
                         children: [
                           for (final (tag, groupItems)
                               in _groupItemsByTag(activeItems)) ...[
-                            _ItemTagGroupHeader(
-                              tag: tag,
-                              count: groupItems.length,
-                              collapsed: _collapsedItemTags
-                                  .contains('${_itemFilter.name}:$tag'),
-                              onToggle: () => setState(() {
-                                final key = '${_itemFilter.name}:$tag';
-                                if (!_collapsedItemTags.remove(key)) {
-                                  _collapsedItemTags.add(key);
-                                }
-                              }),
+                            Builder(
+                              builder: (context) {
+                                final groupCat = tag == _ungroupedLabel
+                                    ? null
+                                    : itemsCtrl.groupCategoryByName(
+                                        _itemFilter,
+                                        tag,
+                                      );
+                                return _ItemTagGroupHeader(
+                                  tag: tag,
+                                  count: groupItems.length,
+                                  category: groupCat,
+                                  collapsed: _collapsedItemTags
+                                      .contains('${_itemFilter.name}:$tag'),
+                                  onToggle: () => setState(() {
+                                    final key = '${_itemFilter.name}:$tag';
+                                    if (!_collapsedItemTags.remove(key)) {
+                                      _collapsedItemTags.add(key);
+                                    }
+                                  }),
+                                  onLongPress: groupCat == null
+                                      ? null
+                                      : () async {
+                                          final edited =
+                                              await showItemGroupCategorySheet(
+                                            context,
+                                            scope: _itemFilter,
+                                            initial: groupCat,
+                                          );
+                                          if (edited != null && mounted) {
+                                            await itemsCtrl
+                                                .upsertGroupCategory(edited);
+                                          }
+                                        },
+                                );
+                              },
                             ),
                             if (!_collapsedItemTags.contains(
                               '${_itemFilter.name}:$tag',
@@ -652,6 +682,7 @@ class _TodosPageState extends State<TodosPage> {
                               const SizedBox(height: 6),
                               Card(
                                 margin: EdgeInsets.zero,
+                                clipBehavior: Clip.antiAlias,
                                 child: Column(
                                   children: [
                                     for (var i = 0; i < groupItems.length; i++) ...[
@@ -665,6 +696,12 @@ class _TodosPageState extends State<TodosPage> {
                                         ),
                                       _TrackedItemTile(
                                         item: groupItems[i],
+                                        categoryColor: itemsCtrl
+                                            .groupCategoryByName(
+                                              groupItems[i].category,
+                                              groupItems[i].tag,
+                                            )
+                                            ?.color,
                                         onTap: () =>
                                             _openItemEditor(groupItems[i]),
                                         onLongPress: () => _showItemActionSheet(
@@ -1062,22 +1099,28 @@ class _ItemTagGroupHeader extends StatelessWidget {
   const _ItemTagGroupHeader({
     required this.tag,
     required this.count,
+    this.category,
     required this.collapsed,
     required this.onToggle,
+    this.onLongPress,
   });
 
   final String tag;
   final int count;
+  final ItemGroupCategory? category;
   final bool collapsed;
   final VoidCallback onToggle;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final muted = context.tokens.muted;
+    final cat = category;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onToggle,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
         child: Row(
@@ -1088,6 +1131,23 @@ class _ItemTagGroupHeader extends StatelessWidget {
               color: muted,
             ),
             const SizedBox(width: 6),
+            if (cat != null) ...[
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: cat.color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  CategoryIcons.resolve(cat.icon),
+                  size: 13,
+                  color: cat.color,
+                ),
+              ),
+              const SizedBox(width: 7),
+            ],
             Flexible(
               child: Text(
                 tag,
@@ -1378,6 +1438,7 @@ class _SubscriptionSummaryBanner extends StatelessWidget {
 class _TrackedItemTile extends StatelessWidget {
   const _TrackedItemTile({
     required this.item,
+    this.categoryColor,
     required this.onTap,
     required this.onLongPress,
     this.onViewDocNumber,
@@ -1386,6 +1447,7 @@ class _TrackedItemTile extends StatelessWidget {
   });
 
   final TrackedItem item;
+  final Color? categoryColor;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback? onViewDocNumber;
@@ -1402,6 +1464,11 @@ class _TrackedItemTile extends StatelessWidget {
       ItemUrgency.expiringSoon => context.tokens.warning,
       ItemUrgency.safe => context.tokens.success,
     };
+    final iconAccent = item.colorValue != null
+        ? Color(item.colorValue!)
+        : (categoryColor ?? statusColor);
+    final hasCover = item.hasPhoto && File(item.photoPath).existsSync();
+    final surface = context.colors.surface;
     final badgeText = '$days天';
     final effStr = DateFormat('yyyy-MM-dd').format(item.effectiveExpiryDate);
     final cny = item.effectivePriceCny;
@@ -1426,123 +1493,156 @@ class _TrackedItemTile extends StatelessWidget {
         <String>[effStr],
     };
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            ItemIconAvatar(
-              item: item,
-              color: statusColor,
-              size: 34,
-              iconSize: 17,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    item.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    metaParts.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: context.tokens.muted,
-                      height: 1.25,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (onViewDocNumber != null)
-              IconButton(
-                tooltip: '指纹查看号码',
-                icon: Icon(
-                  LucideIcons.eye,
-                  size: 16,
-                  color: context.tokens.muted,
-                ),
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                padding: EdgeInsets.zero,
-                onPressed: onViewDocNumber,
-              ),
-            if (onCopyDocNumber != null)
-              IconButton(
-                tooltip: '指纹复制号码',
-                icon: Icon(
-                  LucideIcons.copy,
-                  size: 16,
-                  color: context.colors.primary,
-                ),
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                padding: EdgeInsets.zero,
-                onPressed: onCopyDocNumber,
-              ),
-            if (onRenew != null) ...[
-              const SizedBox(width: 4),
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: onRenew,
-                child: Text(
-                  item.category == ItemCategory.consumable ? '已更换' : '已续费',
+    final rowContent = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ItemIconAvatar(
+            item: item,
+            color: iconAccent,
+            size: 34,
+            iconSize: 17,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
                   ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  metaParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: context.tokens.muted,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onViewDocNumber != null)
+            IconButton(
+              tooltip: '指纹查看号码',
+              icon: Icon(
+                LucideIcons.eye,
+                size: 16,
+                color: context.tokens.muted,
               ),
-            ],
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(99),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+              onPressed: onViewDocNumber,
+            ),
+          if (onCopyDocNumber != null)
+            IconButton(
+              tooltip: '指纹复制号码',
+              icon: Icon(
+                LucideIcons.copy,
+                size: 16,
+                color: context.colors.primary,
+              ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+              onPressed: onCopyDocNumber,
+            ),
+          if (onRenew != null) ...[
+            const SizedBox(width: 4),
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onRenew,
               child: Text(
-                badgeText,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: statusColor,
+                item.category == ItemCategory.consumable ? '已更换' : '已续费',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ],
-        ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(
+              badgeText,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: statusColor,
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: hasCover
+          ? Stack(
+              children: [
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: 0.22,
+                    child: Image.file(
+                      File(item.photoPath),
+                      fit: BoxFit.cover,
+                      cacheWidth: 640,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          surface.withValues(alpha: 0.88),
+                          surface.withValues(alpha: 0.55),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                rowContent,
+              ],
+            )
+          : rowContent,
     );
   }
 }

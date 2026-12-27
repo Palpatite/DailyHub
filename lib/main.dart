@@ -14,6 +14,7 @@ import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/features/body/state/body_fat_controller.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
@@ -200,6 +201,7 @@ void _run() {
         ChangeNotifierProvider(create: (_) => FocusController()),
         ChangeNotifierProvider(create: (_) => RoomController()),
         ChangeNotifierProvider(create: (_) => WeightController()),
+        ChangeNotifierProvider(create: (_) => BodyFatController()),
         ChangeNotifierProvider(create: (_) => MealsController()),
         ChangeNotifierProvider(
           create: (_) {

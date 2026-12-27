@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
+import 'package:streak/features/items/data/item_group_category.dart';
 import 'package:streak/features/items/data/tracked_item.dart';
 import 'package:streak/services/daily_widget_service.dart';
 import 'package:streak/services/notification_service.dart';
@@ -30,14 +33,19 @@ class SubscriptionCostSummary {
 class ItemsController extends ChangeNotifier {
   ItemsController({
     List<TrackedItem>? initialItems,
+    List<ItemGroupCategory>? initialGroupCategories,
     bool persist = true,
     ItemScheduleCallback? onSchedule,
     ItemCancelCallback? onCancel,
   })  : _persist = persist,
         _onSchedule = onSchedule ?? NotificationService().scheduleItem,
         _onCancel = onCancel ?? NotificationService().cancelItem {
+    if (initialGroupCategories != null) {
+      _groupCategories = List<ItemGroupCategory>.of(initialGroupCategories);
+    }
     if (initialItems != null) {
       _items = List<TrackedItem>.of(initialItems);
+      _migrateLegacyTagsSync(persistWrites: false);
     } else if (_persist) {
       reload(notify: false);
     }
@@ -51,6 +59,7 @@ class ItemsController extends ChangeNotifier {
   final ItemScheduleCallback _onSchedule;
   final ItemCancelCallback _onCancel;
   List<TrackedItem> _items = [];
+  List<ItemGroupCategory> _groupCategories = [];
   int _gridColumns = 3;
   int _defaultArchiveRetentionDays = 30;
   bool _disposed = false;
@@ -90,6 +99,192 @@ class ItemsController extends ChangeNotifier {
 
   List<TrackedItem> get allItems =>
       _items.where((i) => !i.isDeleted).toList(growable: false);
+
+  /// Active custom/migrated categories for a given [scope], sorted by order then name.
+  List<ItemGroupCategory> groupCategoriesFor(ItemCategory scope) {
+    final list = _groupCategories
+        .where((c) => !c.isDeleted && c.scope == scope)
+        .toList()
+      ..sort((a, b) {
+        final o = a.order.compareTo(b.order);
+        return o != 0 ? o : a.name.compareTo(b.name);
+      });
+    return list;
+  }
+
+  ItemGroupCategory? groupCategoryByName(ItemCategory scope, String name) {
+    final clean = name.trim();
+    if (clean.isEmpty) return null;
+    for (final c in _groupCategories) {
+      if (!c.isDeleted && c.scope == scope && c.name == clean) return c;
+    }
+    return null;
+  }
+
+  Future<ItemGroupCategory> upsertGroupCategory(ItemGroupCategory cat) async {
+    final cleanName = cat.name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('Category name cannot be empty');
+    }
+    final existingIdx = _groupCategories.indexWhere((c) => c.id == cat.id);
+    String? renamedFrom;
+    if (existingIdx >= 0) {
+      final prev = _groupCategories[existingIdx];
+      // Prevent creating a duplicate active category with the same (scope, name)
+      final conflictIdx = _groupCategories.indexWhere(
+        (c) =>
+            !c.isDeleted &&
+            c.id != cat.id &&
+            c.scope == prev.scope &&
+            c.name == cleanName,
+      );
+      if (conflictIdx >= 0) {
+        return _groupCategories[conflictIdx];
+      }
+      if (prev.name != cleanName) renamedFrom = prev.name;
+      final updated = cat.copyWith(
+        scope: prev.scope,
+        name: cleanName,
+        updatedAt: DateTime.now(),
+      );
+      _groupCategories[existingIdx] = updated;
+      if (_persist) await LocalStore.writeItemCategory(updated);
+      if (renamedFrom != null) {
+        for (var i = 0; i < _items.length; i++) {
+          final item = _items[i];
+          if (!item.isDeleted &&
+              item.category == prev.scope &&
+              item.tag.trim() == renamedFrom) {
+            final moved = item.copyWith(tag: cleanName, updatedAt: DateTime.now());
+            _items[i] = moved;
+            if (_persist) await LocalStore.writeItem(moved);
+          }
+        }
+      }
+      _safeNotify();
+      return updated;
+    }
+
+    // Check by name in same scope to avoid duplicates
+    final dupIdx = _groupCategories.indexWhere(
+      (c) => !c.isDeleted && c.scope == cat.scope && c.name == cleanName,
+    );
+    if (dupIdx >= 0) {
+      final merged = _groupCategories[dupIdx].copyWith(
+        colorValue: cat.colorValue,
+        icon: cat.icon,
+        updatedAt: DateTime.now(),
+      );
+      _groupCategories[dupIdx] = merged;
+      if (_persist) await LocalStore.writeItemCategory(merged);
+      _safeNotify();
+      return merged;
+    }
+
+    final created = cat.copyWith(
+      name: cleanName,
+      order: groupCategoriesFor(cat.scope).length,
+      updatedAt: DateTime.now(),
+    );
+    _groupCategories.add(created);
+    if (_persist) await LocalStore.writeItemCategory(created);
+    _safeNotify();
+    return created;
+  }
+
+  Future<ItemGroupCategory> ensureGroupCategory(
+    ItemCategory scope,
+    String name, {
+    String? icon,
+    int? colorValue,
+  }) async {
+    final existing = groupCategoryByName(scope, name);
+    if (existing != null) return existing;
+    final sug = ItemGroupCategory.suggestionsFor(scope)
+        .where((s) => s.name == name.trim())
+        .firstOrNull;
+    return upsertGroupCategory(
+      ItemGroupCategory(
+        id: _uuid.v4(),
+        scope: scope,
+        name: name.trim(),
+        colorValue:
+            colorValue ?? sug?.color ?? ItemGroupCategory.colorForName(name.trim()),
+        icon: icon ?? sug?.icon ?? ItemGroupCategory.defaultIconFor(scope),
+        order: groupCategoriesFor(scope).length,
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> deleteGroupCategory(String id) async {
+    final idx = _groupCategories.indexWhere((c) => c.id == id && !c.isDeleted);
+    if (idx < 0) return;
+    final target = _groupCategories[idx];
+    final now = DateTime.now();
+    final tombstone = target.copyWith(deletedAt: now, updatedAt: now);
+    _groupCategories[idx] = tombstone;
+    if (_persist) await LocalStore.writeItemCategory(tombstone);
+    for (var i = 0; i < _items.length; i++) {
+      final item = _items[i];
+      if (!item.isDeleted &&
+          item.category == target.scope &&
+          item.tag.trim() == target.name) {
+        final cleared = item.copyWith(tag: '', updatedAt: now);
+        _items[i] = cleared;
+        if (_persist) await LocalStore.writeItem(cleared);
+      }
+    }
+    _safeNotify();
+  }
+
+  static String _deterministicCategoryId(ItemCategory scope, String name) {
+    final hash = sha256.convert(utf8.encode('${scope.name}:$name')).toString();
+    return 'mig_${scope.name}_${hash.substring(0, 16)}';
+  }
+
+  /// Automatically migrates any legacy non-empty `TrackedItem.tag` values into
+  /// persisted [ItemGroupCategory] records without losing existing groupings.
+  /// Uses deterministic IDs across devices, respects tombstones, and writes
+  /// quietly to avoid S3 sync feedback loops.
+  void _migrateLegacyTagsSync({required bool persistWrites}) {
+    final toPersist = <ItemGroupCategory>[];
+    for (final item in _items) {
+      if (item.isDeleted) continue;
+      final name = item.tag.trim();
+      if (name.isEmpty) continue;
+      final detId = _deterministicCategoryId(item.category, name);
+      final alreadyExists = _groupCategories.any(
+        (c) =>
+            c.id == detId ||
+            (c.scope == item.category && c.name == name),
+      );
+      if (alreadyExists) continue;
+      final sug = ItemGroupCategory.suggestionsFor(item.category)
+          .where((s) => s.name == name)
+          .firstOrNull;
+      final created = ItemGroupCategory(
+        id: detId,
+        scope: item.category,
+        name: name,
+        colorValue: sug?.color ?? ItemGroupCategory.colorForName(name),
+        icon: sug?.icon ?? ItemGroupCategory.defaultIconFor(item.category),
+        order: groupCategoriesFor(item.category).length,
+        updatedAt: item.updatedAt,
+      );
+      _groupCategories.add(created);
+      toPersist.add(created);
+    }
+    if (persistWrites && toPersist.isNotEmpty) {
+      unawaited(
+        LocalStore.quietly(() async {
+          for (final cat in toPersist) {
+            await LocalStore.writeItemCategory(cat);
+          }
+        }),
+      );
+    }
+  }
 
   /// Archived items still within their retention window, sorted by archive time desc.
   List<TrackedItem> archivedItems({DateTime? now}) {
@@ -218,6 +413,7 @@ class ItemsController extends ChangeNotifier {
     String currency = 'CNY',
     double exchangeRate = 1.0,
     String iconKey = '',
+    int? colorValue,
     String photoPath = '',
     String photoHash = '',
     String documentNumber = '',
@@ -262,6 +458,7 @@ class ItemsController extends ChangeNotifier {
           ? exchangeRate.clamp(0.0001, 100000.0)
           : CurrencyPreset.of(currency).defaultRateToCny,
       iconKey: iconKey.trim(),
+      colorValue: colorValue,
       photoPath: photoPath.trim(),
       photoHash: photoPath.trim().isEmpty ? '' : photoHash.trim(),
       documentNumber:
@@ -329,6 +526,8 @@ class ItemsController extends ChangeNotifier {
       currency: cleanCurrency,
       exchangeRate: cleanRate,
       iconKey: updated.iconKey.trim(),
+      colorValue: updated.colorValue,
+      clearColorValue: updated.colorValue == null,
       photoPath: updated.photoPath.trim(),
       photoHash: updated.photoPath.trim().isEmpty ? '' : updated.photoHash.trim(),
       documentNumber: updated.category == ItemCategory.document
@@ -436,11 +635,13 @@ class ItemsController extends ChangeNotifier {
   void reload({bool notify = true}) {
     if (!_persist) return;
     _items = LocalStore.readItems();
+    _groupCategories = LocalStore.readItemCategories();
+    _migrateLegacyTagsSync(persistWrites: true);
     _gridColumns =
         LocalStore.setting(itemGridColumnsKey, 3).clamp(1, 5);
     _defaultArchiveRetentionDays =
         LocalStore.setting(archiveRetentionDaysKey, 30).clamp(1, 3650);
     unawaited(purgeExpiredArchived());
-    if (notify) notifyListeners();
+    if (notify) _safeNotify();
   }
 }

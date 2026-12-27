@@ -21,6 +21,8 @@ import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/data/habit_stats.dart';
 import 'package:streak/features/statistics/pages/express_statistics_page.dart';
 import 'package:streak/features/statistics/pages/minimal_statistics_page.dart';
+import 'package:streak/features/statistics/widgets/body_combined_stats_view.dart';
+import 'package:streak/features/statistics/widgets/body_fat_stats_view.dart';
 import 'package:streak/features/statistics/widgets/consistency_period.dart';
 import 'package:streak/features/statistics/widgets/item_stats_view.dart';
 import 'package:streak/features/statistics/widgets/meal_stats_view.dart';
@@ -43,12 +45,15 @@ class StatisticsPage extends StatefulWidget {
   State<StatisticsPage> createState() => _StatisticsPageState();
 }
 
-enum _StatsDimension { habits, weight, meal, items }
+enum _StatsDimension { habits, body, items }
+
+enum _BodyStatsSub { weight, bodyFat, meal, combined }
 
 class _StatisticsPageState extends State<StatisticsPage> {
   int _year = AppClock.now().year;
   String? _habitId;
   _StatsDimension _dimension = _StatsDimension.habits;
+  _BodyStatsSub _bodySub = _BodyStatsSub.weight;
   ItemCategory? _itemCategory;
   final _scrolled = ValueNotifier(false);
 
@@ -127,16 +132,24 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   const SizedBox(height: 16),
                   ItemStatsView(categoryFilter: _itemCategory),
                 ] else ...[
+                  _BodyStatsSubSelector(
+                    selected: _bodySub,
+                    onChanged: (sub) => setState(() => _bodySub = sub),
+                  ),
+                  const SizedBox(height: 12),
                   YearNavigator(
                     year: _year,
                     canGoForward: _year < currentYear,
                     onChanged: (delta) => setState(() => _year += delta),
                   ),
                   const SizedBox(height: 16),
-                  if (_dimension == _StatsDimension.weight)
-                    WeightStatsView(year: _year)
-                  else
-                    MealStatsView(year: _year),
+                  switch (_bodySub) {
+                    _BodyStatsSub.weight => WeightStatsView(year: _year),
+                    _BodyStatsSub.bodyFat => BodyFatStatsView(year: _year),
+                    _BodyStatsSub.meal => MealStatsView(year: _year),
+                    _BodyStatsSub.combined =>
+                      BodyCombinedStatsView(year: _year),
+                  },
                 ],
               ],
             );
@@ -419,8 +432,7 @@ class _StatsDimensionSelector extends StatelessWidget {
     final scheme = context.colors;
     const options = [
       (_StatsDimension.habits, '习惯'),
-      (_StatsDimension.weight, '体重'),
-      (_StatsDimension.meal, '饮食'),
+      (_StatsDimension.body, '身体数据'),
       (_StatsDimension.items, '物品信息'),
     ];
     final index = options.indexWhere((o) => o.$1 == dimension);
@@ -488,6 +500,65 @@ class _StatsDimensionSelector extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BodyStatsSubSelector extends StatelessWidget {
+  const _BodyStatsSubSelector({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final _BodyStatsSub selected;
+  final ValueChanged<_BodyStatsSub> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    const options = [
+      (_BodyStatsSub.weight, '体重'),
+      (_BodyStatsSub.bodyFat, '体脂率'),
+      (_BodyStatsSub.meal, '饮食'),
+      (_BodyStatsSub.combined, '综合'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(options[i].$1),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected == options[i].$1
+                      ? scheme.primary.withValues(alpha: 0.16)
+                      : scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                  border: selected == options[i].$1
+                      ? Border.all(
+                          color: scheme.primary.withValues(alpha: 0.45),
+                        )
+                      : null,
+                ),
+                child: Text(
+                  options[i].$2,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected == options[i].$1
+                        ? scheme.primary
+                        : context.tokens.muted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_date_picker.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/body/data/weight_entry.dart';
+import 'package:streak/features/body/state/body_fat_controller.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
 
 Future<void> showWeightSheet(
@@ -32,9 +33,11 @@ class _WeightSheet extends StatefulWidget {
 
 class _WeightSheetState extends State<_WeightSheet> {
   late final TextEditingController _weightCtrl;
+  late final TextEditingController _bodyFatCtrl;
   late final TextEditingController _noteCtrl;
   late DateTime _recordedAt;
   String? _error;
+  String? _bodyFatError;
 
   @override
   void initState() {
@@ -43,6 +46,7 @@ class _WeightSheetState extends State<_WeightSheet> {
     _weightCtrl = TextEditingController(
       text: e == null ? '' : e.weightKg.toStringAsFixed(1),
     );
+    _bodyFatCtrl = TextEditingController();
     _noteCtrl = TextEditingController(text: e?.note ?? '');
     _recordedAt = e?.recordedAt ?? DateTime.now();
   }
@@ -50,6 +54,7 @@ class _WeightSheetState extends State<_WeightSheet> {
   @override
   void dispose() {
     _weightCtrl.dispose();
+    _bodyFatCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
   }
@@ -80,7 +85,17 @@ class _WeightSheetState extends State<_WeightSheet> {
       setState(() => _error = '请输入有效的体重数值（0 ~ 500 kg）');
       return;
     }
+    final bfRaw = _bodyFatCtrl.text.trim().replaceAll(',', '.');
+    double? parsedBf;
+    if (widget.editing == null && bfRaw.isNotEmpty) {
+      parsedBf = double.tryParse(bfRaw);
+      if (parsedBf == null || !parsedBf.isFinite || parsedBf < 1 || parsedBf > 80) {
+        setState(() => _bodyFatError = '请输入有效的体脂率数值（1 ~ 80 %）');
+        return;
+      }
+    }
     final controller = context.read<WeightController>();
+    final bfCtrl = Provider.of<BodyFatController?>(context, listen: false);
     final editing = widget.editing;
     if (editing == null) {
       await controller.addWeight(
@@ -88,6 +103,13 @@ class _WeightSheetState extends State<_WeightSheet> {
         recordedAt: _recordedAt,
         note: _noteCtrl.text,
       );
+      if (parsedBf != null && bfCtrl != null) {
+        await bfCtrl.addBodyFat(
+          bodyFatPercent: parsedBf,
+          recordedAt: _recordedAt,
+          note: _noteCtrl.text,
+        );
+      }
     } else {
       await controller.updateWeight(
         editing.id,
@@ -98,7 +120,12 @@ class _WeightSheetState extends State<_WeightSheet> {
     }
     if (!mounted) return;
     Navigator.of(context).pop();
-    AppSnackbar.success(context, editing == null ? '已记录体重' : '已更新体重记录');
+    AppSnackbar.success(
+      context,
+      editing == null
+          ? (parsedBf != null ? '已记录体重与体脂率' : '已记录体重')
+          : '已更新体重记录',
+    );
   }
 
   @override
@@ -115,7 +142,6 @@ class _WeightSheetState extends State<_WeightSheet> {
           children: [
             SheetTitle(
               widget.editing == null ? '记录体重' : '编辑体重',
-              subtitle: '记录当前体重，自动同步今日与统计趋势图',
             ),
             const SizedBox(height: 16),
             TextField(
@@ -134,6 +160,26 @@ class _WeightSheetState extends State<_WeightSheet> {
               },
               onSubmitted: (_) => _save(),
             ),
+            if (widget.editing == null) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bodyFatCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: '同步记录体脂率（可选）',
+                  prefixIcon: const Icon(LucideIcons.percent, size: 18),
+                  suffixText: '%',
+                  errorText: _bodyFatError,
+                ),
+                onChanged: (_) {
+                  if (_bodyFatError != null) {
+                    setState(() => _bodyFatError = null);
+                  }
+                },
+                onSubmitted: (_) => _save(),
+              ),
+            ],
             const SizedBox(height: 12),
             InkWell(
               borderRadius: BorderRadius.circular(14),

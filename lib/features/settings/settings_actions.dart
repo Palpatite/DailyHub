@@ -17,6 +17,7 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/utils/share_origin.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/features/body/state/body_fat_controller.dart';
 import 'package:streak/features/body/state/meals_controller.dart';
 import 'package:streak/features/body/state/weight_controller.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -96,6 +97,7 @@ class SettingsActions {
       context.read<TodoTagsController>().reload();
       context.read<CategoriesController>().reload();
       context.read<WeightController>().reload();
+      context.read<BodyFatController>().reload();
       context.read<MealsController>().reload();
       context.read<PersonalInfoController>().reload();
       context.read<PackingListsController>().reload();
@@ -161,6 +163,7 @@ class SettingsActions {
     context.read<CategoriesController>().reload();
     context.read<RoomController>().reload();
     context.read<WeightController>().reload();
+    context.read<BodyFatController>().reload();
     context.read<MealsController>().reload();
     context.read<PersonalInfoController>().reload();
     context.read<PackingListsController>().reload();
@@ -427,6 +430,7 @@ class SettingsActions {
     context.read<CategoriesController>().reload();
     context.read<RoomController>().reload();
     context.read<WeightController>().reload();
+    context.read<BodyFatController>().reload();
     context.read<MealsController>().reload();
     context.read<ItemsController>().reload();
     context.read<PersonalInfoController>().reload();
