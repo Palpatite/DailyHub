@@ -175,6 +175,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('全年'));
+      await tester.pumpAndSettle();
+
       expect(find.text('体重 × 体脂率双轴对比'), findsOneWidget);
       expect(find.text('70.0kg'), findsOneWidget);
       expect(find.text('20.0%'), findsOneWidget);

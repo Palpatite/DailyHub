@@ -35,6 +35,18 @@ class WeightController extends ChangeNotifier {
     return active.length < 2 ? null : active[1];
   }
 
+  /// Returns the latest active weight entry recorded on the same calendar day as [day].
+  WeightEntry? latestOnDay(DateTime day) {
+    for (final e in entries) {
+      if (e.recordedAt.year == day.year &&
+          e.recordedAt.month == day.month &&
+          e.recordedAt.day == day.day) {
+        return e;
+      }
+    }
+    return null;
+  }
+
   double? get deltaFromPrevious {
     final cur = latest;
     final prev = previous;

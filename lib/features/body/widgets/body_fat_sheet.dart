@@ -34,6 +34,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
   late final TextEditingController _pctCtrl;
   late final TextEditingController _noteCtrl;
   late DateTime _recordedAt;
+  bool _overwriteSameDay = true;
   String? _error;
 
   @override
@@ -82,12 +83,25 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
     }
     final controller = context.read<BodyFatController>();
     final editing = widget.editing;
+    var updatedExisting = false;
     if (editing == null) {
-      await controller.addBodyFat(
-        bodyFatPercent: parsed,
-        recordedAt: _recordedAt,
-        note: _noteCtrl.text,
-      );
+      final sameDay =
+          _overwriteSameDay ? controller.latestOnDay(_recordedAt) : null;
+      if (sameDay != null) {
+        await controller.updateBodyFat(
+          sameDay.id,
+          bodyFatPercent: parsed,
+          recordedAt: _recordedAt,
+          note: _noteCtrl.text.trim().isEmpty ? sameDay.note : _noteCtrl.text,
+        );
+        updatedExisting = true;
+      } else {
+        await controller.addBodyFat(
+          bodyFatPercent: parsed,
+          recordedAt: _recordedAt,
+          note: _noteCtrl.text,
+        );
+      }
     } else {
       await controller.updateBodyFat(
         editing.id,
@@ -98,13 +112,21 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
     }
     if (!mounted) return;
     Navigator.of(context).pop();
-    AppSnackbar.success(context, editing == null ? '已记录体脂率' : '已更新体脂率记录');
+    AppSnackbar.success(
+      context,
+      editing != null || updatedExisting ? '已更新体脂率记录' : '已记录体脂率',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
+    final muted = context.tokens.muted;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final controller = context.watch<BodyFatController>();
+    final sameDay =
+        widget.editing == null ? controller.latestOnDay(_recordedAt) : null;
+
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -144,15 +166,11 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
                 ),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.calendar,
-                        size: 18, color: context.tokens.muted),
+                    Icon(LucideIcons.calendar, size: 18, color: muted),
                     const SizedBox(width: 10),
                     Text(
                       '记录日期',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: context.tokens.muted,
-                      ),
+                      style: TextStyle(fontSize: 14, color: muted),
                     ),
                     const Spacer(),
                     Text(
@@ -167,6 +185,58 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
                 ),
               ),
             ),
+            if (sameDay != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '该日已有记录：体脂 ${sameDay.bodyFatPercent.toStringAsFixed(1)}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text(
+                            '覆盖更新',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                          selected: _overwriteSameDay,
+                          onSelected: (_) =>
+                              setState(() => _overwriteSameDay = true),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        ChoiceChip(
+                          label: const Text(
+                            '追加新条',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                          selected: !_overwriteSameDay,
+                          onSelected: (_) =>
+                              setState(() => _overwriteSameDay = false),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _noteCtrl,
@@ -180,7 +250,11 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(LucideIcons.check, size: 18),
-              label: Text(widget.editing == null ? '保存体脂率' : '保存修改'),
+              label: Text(
+                widget.editing != null || (sameDay != null && _overwriteSameDay)
+                    ? '更新记录'
+                    : '保存体脂率',
+              ),
             ),
           ],
         ),
